@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://invoiceflow.example/events/send-reminder.v1.json",
+  "title": "send-reminder.v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["command_id", "invoice_id", "invoice_number", "customer_id", "customer_name", "customer_email", "step", "amount_due", "due_date", "days_overdue"],
+  "properties": {
+    "command_id": {"type": "string", "minLength": 1},
+    "invoice_id": {"type": "string", "minLength": 1},
+    "invoice_number": {"type": "string", "minLength": 1},
+    "customer_id": {"type": "string", "minLength": 1},
+    "customer_name": {"type": "string", "minLength": 1},
+    "customer_email": {"type": "string", "minLength": 1},
+    "step": {"type": "integer", "minimum": 1, "maximum": 3},
+    "amount_due": {"$ref": "#/$defs/money"},
+    "due_date": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},
+    "days_overdue": {"type": "integer", "minimum": 0}
+  },
+  "$defs": {
+    "money": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["amount", "currency"],
+      "properties": {
+        "amount": {"type": "integer", "minimum": 0},
+        "currency": {"type": "string", "pattern": "^[A-Z]{3}$"}
+      }
+    }
+  }
+}

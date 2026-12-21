@@ -1,0 +1,46 @@
+name: invoiceflow
+
+# invoice-service. Start with:
+#   docker compose -f docker-compose.yml -f docker-compose.invoice.yml up -d --build
+# Add -f docker-compose.observability.yml to send telemetry to the collector.
+x-invoice-build: &invoice-build
+  context: ../..
+  dockerfile: deploy/docker/Dockerfile.service
+  args:
+    SERVICE: invoice
+
+x-invoice-db: &invoice-db
+  INVOICE_DATABASE_URL: postgres://invoice:${INVOICE_DB_PASSWORD:?copy env.example to .env}@postgres:5432/invoice?sslmode=disable
+
+services:
+  invoice-migrate:
+    build: *invoice-build
+    image: invoiceflow/invoice:local
+    command: ["migrate"]
+    environment: *invoice-db
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  invoice:
+    build: *invoice-build
+    image: invoiceflow/invoice:local
+    environment:
+      <<: *invoice-db
+      TRUST_PRINCIPAL_HEADERS: "true"
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+      SERVICE_ADDR: ":8080"
+    ports:
+      - "127.0.0.1:${INVOICEFLOW_INVOICE_PORT:-8081}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      invoice-migrate:
+        condition: service_completed_successfully
+    # The distroless image has no shell or curl, so the binary probes itself.
+    healthcheck:
+      test: ["CMD", "/app/service", "healthcheck"]
+      interval: 5s
+      timeout: 4s
+      retries: 10

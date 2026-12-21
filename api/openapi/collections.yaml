@@ -1,0 +1,263 @@
+openapi: 3.1.0
+info:
+  title: InvoiceFlow collections service
+  version: 1.0.0
+  description: >
+    Reminder plans and reminders for overdue invoices. A reminder is scheduled, sending, sent,
+    suppressed (with a reason) or failed. Roles come from the trusted principal headers: viewer,
+    finance, collections_agent and admin read; only admin starts a run or sets the clock. Failures
+    are RFC 9457 problem documents.
+servers:
+  - url: http://localhost:8083
+security:
+  - principal: []
+tags:
+  - name: reminders
+  - name: admin
+paths:
+  /v1/invoices/{invoice_id}/reminders:
+    get:
+      operationId: listInvoiceReminders
+      tags: [reminders]
+      summary: Reminder timeline of one invoice
+      description: Reminders in step order. An invoice with no plan returns an empty items list.
+      parameters:
+        - $ref: '#/components/parameters/InvoiceId'
+      responses:
+        '200':
+          description: The invoice's reminders
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReminderList' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /v1/reminder-plans:
+    get:
+      operationId: listReminderPlans
+      tags: [reminders]
+      summary: List reminder plans
+      parameters:
+        - name: status
+          in: query
+          description: Only plans with this status.
+          schema: { $ref: '#/components/schemas/PlanStatus' }
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: A page of plans
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PlanList' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /v1/admin/reminder-runs:
+    post:
+      operationId: startReminderRun
+      tags: [admin]
+      summary: Run the reminders now (role admin)
+      description: >
+        Plans reminders for newly overdue invoices, then runs every due reminder through the policy
+        chain once, and answers how many were planned, allowed, suppressed and deferred.
+      responses:
+        '200':
+          description: What the run did
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RunResult' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /v1/admin/clock:
+    put:
+      operationId: setClock
+      tags: [admin]
+      summary: Set the service clock (role admin; settable-clock mode only)
+      description: >
+        Exists only when the service runs in settable-clock mode (demo and integration tests). In
+        any other mode it answers 404. Reminders are then due relative to the given time.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SetClockRequest' }
+      responses:
+        '200':
+          description: The clock now reads this time
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SetClockRequest' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+components:
+  securitySchemes:
+    principal:
+      type: apiKey
+      in: header
+      name: X-Principal-Roles
+      description: Trusted principal headers set by the gateway; roles are viewer, finance, collections_agent or admin.
+  parameters:
+    InvoiceId:
+      name: invoice_id
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/InvoiceId' }
+    Cursor:
+      name: cursor
+      in: query
+      description: Opaque cursor from a previous page's next_cursor.
+      schema: { type: string, minLength: 1, maxLength: 512 }
+    Limit:
+      name: limit
+      in: query
+      description: Page size, default 50, maximum 200.
+      schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+  responses:
+    BadRequest:
+      description: The request could not be read (bad JSON, bad cursor, bad filter, unsupported media type).
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Unauthenticated:
+      description: No valid principal.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Forbidden:
+      description: The principal's role does not allow this.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    NotFound:
+      description: The resource does not exist, or the endpoint is not enabled in this mode.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Invalid:
+      description: Validation failed; errors lists each field.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Internal:
+      description: Unexpected error.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Unavailable:
+      description: A dependency is unavailable; retry later.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+  schemas:
+    InvoiceId:
+      type: string
+      pattern: '^inv_[0-9A-Za-z]{26}$'
+      examples: [inv_01J9ZQ3V8K2M4N5P6R7S8T9W0X]
+    PlanId:
+      type: string
+      pattern: '^pln_[0-9A-Za-z]{26}$'
+      examples: [pln_01J9ZQ3V8K2M4N5P6R7S8T9W0X]
+    PlanStatus:
+      type: string
+      enum: [active, completed, cancelled]
+      description: completed means the ladder is used up and a person should follow up.
+    ReminderState:
+      type: string
+      enum: [scheduled, sending, sent, suppressed, failed]
+    Reminder:
+      type: object
+      required: [id, step, due_at, state]
+      properties:
+        id: { type: string }
+        step: { type: integer, minimum: 1, description: 'Ladder step: 1 friendly, 2 firm, 3 final.' }
+        due_at: { type: string, format: date-time }
+        state: { $ref: '#/components/schemas/ReminderState' }
+        suppression_reason:
+          type: string
+          description: Present while the reminder is suppressed, for example outside_business_hours.
+        resume_at:
+          type: string
+          format: date-time
+          description: When a suppressed reminder will be tried again; absent when not scheduled.
+    ReminderList:
+      type: object
+      required: [invoice_id, items]
+      properties:
+        invoice_id: { $ref: '#/components/schemas/InvoiceId' }
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Reminder' }
+    Plan:
+      type: object
+      required: [id, invoice_id, status, next_step]
+      properties:
+        id: { $ref: '#/components/schemas/PlanId' }
+        invoice_id: { $ref: '#/components/schemas/InvoiceId' }
+        status: { $ref: '#/components/schemas/PlanStatus' }
+        next_step: { type: integer, minimum: 1 }
+        next_send_at:
+          type: string
+          format: date-time
+          description: Absent once the plan is completed or cancelled.
+    PlanList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Plan' }
+        next_cursor:
+          type: string
+          description: Absent on the last page.
+    RunResult:
+      type: object
+      required: [planned, allowed, suppressed, deferred]
+      properties:
+        planned: { type: integer, minimum: 0, description: Plans created in this run. }
+        allowed: { type: integer, minimum: 0, description: Reminders sent on to notification. }
+        suppressed: { type: integer, minimum: 0 }
+        deferred: { type: integer, minimum: 0, description: 'Reminders a policy could not decide: retried later, never sent.' }
+    SetClockRequest:
+      type: object
+      additionalProperties: false
+      required: [now]
+      properties:
+        now: { type: string, format: date-time, description: RFC 3339 UTC. }
+    FieldError:
+      type: object
+      additionalProperties: false
+      required: [field, code, message]
+      properties:
+        field: { type: string }
+        code: { type: string }
+        message: { type: string }
+    Problem:
+      type: object
+      description: RFC 9457 problem document, served as application/problem+json.
+      required: [type, title, status, code]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer, minimum: 400, maximum: 599 }
+        code:
+          type: string
+          description: Stable machine code, for example collections.not_found.
+        detail: { type: string }
+        instance: { type: string }
+        request_id: { type: string }
+        trace_id: { type: string }
+        errors:
+          type: array
+          items: { $ref: '#/components/schemas/FieldError' }

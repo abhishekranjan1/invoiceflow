@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Prepares a fresh checkout: fetch the pinned Go modules.
+set -euo pipefail
+if command -v go >/dev/null 2>&1; then
+  go mod download
+else
+  scripts/go-container.sh go mod download
+fi

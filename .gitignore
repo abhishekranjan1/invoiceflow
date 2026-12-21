@@ -1,0 +1,21 @@
+# Build output and local settings
+/bin/
+/out/
+*.test
+*.out
+.env
+deploy/compose/.env
+
+# Shiva working files (the setup script stays tracked)
+.shiva/plans/
+.shiva/worktrees
+.shiva/worktrees/
+
+# Editors and OS
+.idea/
+.vscode/
+.DS_Store
+
+# Web
+node_modules/
+web/dist/

@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://invoiceflow.example/events/envelope.schema.json",
+  "title": "CloudEvents envelope",
+  "type": "object",
+  "required": ["id", "source", "specversion", "type", "time", "data"],
+  "properties": {
+    "id": {"type": "string", "minLength": 1},
+    "source": {"type": "string", "minLength": 1},
+    "specversion": {"type": "string", "const": "1.0"},
+    "type": {"type": "string", "minLength": 1},
+    "subject": {"type": "string"},
+    "time": {"type": "string", "format": "date-time"},
+    "datacontenttype": {"type": "string"},
+    "traceparent": {"type": "string"},
+    "baggage": {"type": "string"},
+    "data": {}
+  }
+}

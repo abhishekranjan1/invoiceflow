@@ -1,0 +1,27 @@
+{{define "subject"}}Friendly reminder: invoice {{.Number}} is overdue{{end}}
+{{define "text"}}Hello {{.CustomerName}},
+
+A quick reminder that the invoice below is now past its due date.
+
+Invoice: {{.Number}}
+Amount due: {{.Amount}}
+Due date: {{.DueDate}}
+Days overdue: {{.DaysOverdue}}
+
+If you have already paid, please ignore this message.
+{{end}}
+{{define "html"}}<!DOCTYPE html>
+<html>
+<body>
+<p>Hello {{.CustomerName}},</p>
+<p>A quick reminder that the invoice below is now past its due date.</p>
+<ul>
+<li>Invoice: {{.Number}}</li>
+<li>Amount due: {{.Amount}}</li>
+<li>Due date: {{.DueDate}}</li>
+<li>Days overdue: {{.DaysOverdue}}</li>
+</ul>
+<p>If you have already paid, please ignore this message.</p>
+</body>
+</html>
+{{end}}

@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://invoiceflow.example/events/dispute.opened.v1.json",
+  "title": "dispute.opened.v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["dispute_id", "invoice_id", "reason", "amount", "opened_by"],
+  "properties": {
+    "dispute_id": {"type": "string", "minLength": 1},
+    "invoice_id": {"type": "string", "minLength": 1},
+    "reason": {"type": "string", "minLength": 1, "maxLength": 2000},
+    "amount": {"$ref": "#/$defs/money"},
+    "opened_by": {"type": "string", "minLength": 1}
+  },
+  "$defs": {
+    "money": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["amount", "currency"],
+      "properties": {
+        "amount": {"type": "integer", "minimum": 0},
+        "currency": {"type": "string", "pattern": "^[A-Z]{3}$"}
+      }
+    }
+  }
+}

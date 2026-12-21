@@ -1,0 +1,459 @@
+openapi: 3.1.0
+info:
+  title: InvoiceFlow invoice service
+  version: 1.0.0
+  description: >
+    Customers, invoices, line items and payments. Money is whole minor units plus an ISO 4217
+    currency. Overdue is derived (still owed and due before today), never stored.
+servers:
+  - url: http://localhost:8081
+security:
+  - principal: []
+tags:
+  - name: customers
+  - name: invoices
+paths:
+  /v1/customers:
+    get:
+      operationId: listCustomers
+      tags: [customers]
+      summary: List customers
+      parameters:
+        - $ref: '#/components/parameters/Query'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: A page of customers.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CustomerList' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    post:
+      operationId: createCustomer
+      tags: [customers]
+      summary: Create a customer
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateCustomerRequest' }
+      responses:
+        '201':
+          description: The customer was created (or the first answer for this key is replayed).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Customer' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /v1/customers/{customer_id}:
+    get:
+      operationId: getCustomer
+      tags: [customers]
+      summary: Read one customer
+      parameters:
+        - $ref: '#/components/parameters/CustomerId'
+      responses:
+        '200':
+          description: The customer.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Customer' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /v1/invoices:
+    get:
+      operationId: listInvoices
+      tags: [invoices]
+      summary: List invoices
+      parameters:
+        - name: customer_id
+          in: query
+          schema: { $ref: '#/components/schemas/CustomerId' }
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/InvoiceStatus' }
+        - name: overdue
+          in: query
+          description: When true, only invoices that are still owed and past their due date.
+          schema: { type: boolean }
+        - name: number
+          in: query
+          schema: { type: string, minLength: 1, maxLength: 64 }
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: A page of invoices.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InvoiceList' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    post:
+      operationId: createInvoice
+      tags: [invoices]
+      summary: Create an invoice
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateInvoiceRequest' }
+      responses:
+        '201':
+          description: The invoice was created (or the first answer for this key is replayed).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Invoice' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /v1/invoices/{invoice_id}:
+    get:
+      operationId: getInvoice
+      tags: [invoices]
+      summary: Read one invoice
+      parameters:
+        - $ref: '#/components/parameters/InvoiceId'
+      responses:
+        '200':
+          description: The invoice.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Invoice' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /v1/invoices/{invoice_id}/payments:
+    post:
+      operationId: recordPayment
+      tags: [invoices]
+      summary: Record a payment against an invoice
+      parameters:
+        - $ref: '#/components/parameters/InvoiceId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RecordPaymentRequest' }
+      responses:
+        '201':
+          description: The payment was recorded; the body is the updated invoice.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Invoice' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /v1/invoices/{invoice_id}/void:
+    post:
+      operationId: voidInvoice
+      tags: [invoices]
+      summary: Void an invoice
+      parameters:
+        - $ref: '#/components/parameters/InvoiceId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: The invoice is void.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Invoice' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+components:
+  securitySchemes:
+    principal:
+      type: apiKey
+      in: header
+      name: X-Principal-Roles
+      description: Trusted principal headers set by the gateway; roles are viewer, finance or admin.
+  parameters:
+    CustomerId:
+      name: customer_id
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/CustomerId' }
+    InvoiceId:
+      name: invoice_id
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/InvoiceId' }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: A repeat with the same key within 24 hours returns the first response.
+      schema: { type: string, minLength: 1, maxLength: 128 }
+    Cursor:
+      name: cursor
+      in: query
+      description: Opaque cursor from a previous page's next_cursor.
+      schema: { type: string, minLength: 1, maxLength: 512 }
+    Limit:
+      name: limit
+      in: query
+      description: Page size, default 50, maximum 200.
+      schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+    Query:
+      name: query
+      in: query
+      description: Free-text match on the customer name.
+      schema: { type: string, minLength: 1, maxLength: 128 }
+  responses:
+    BadRequest:
+      description: The request could not be read (bad JSON, bad cursor, unsupported media type).
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Unauthenticated:
+      description: No valid principal.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Forbidden:
+      description: The principal's role does not allow this.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    NotFound:
+      description: The resource does not exist.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Conflict:
+      description: The step is not allowed in the current state, or the number is taken.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Invalid:
+      description: Validation failed; errors lists each field.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Internal:
+      description: Unexpected error.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Unavailable:
+      description: A dependency is unavailable; retry later.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+  schemas:
+    CustomerId:
+      type: string
+      pattern: '^cus_[0-9A-Za-z]{26}$'
+      examples: [cus_01J9ZQ3V8K2M4N5P6R7S8T9W0X]
+    InvoiceId:
+      type: string
+      pattern: '^inv_[0-9A-Za-z]{26}$'
+      examples: [inv_01J9ZQ3V8K2M4N5P6R7S8T9W0X]
+    PaymentId:
+      type: string
+      pattern: '^pay_[0-9A-Za-z]{26}$'
+      examples: [pay_01J9ZQ3V8K2M4N5P6R7S8T9W0X]
+    Currency:
+      type: string
+      pattern: '^[A-Z]{3}$'
+      description: ISO 4217 code.
+      examples: [USD]
+    Date:
+      type: string
+      format: date
+    InvoiceStatus:
+      type: string
+      enum: [draft, open, partially_paid, paid, void]
+    Money:
+      type: object
+      additionalProperties: false
+      required: [amount, currency]
+      properties:
+        amount:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Whole minor units (cents for USD).
+        currency: { $ref: '#/components/schemas/Currency' }
+    Customer:
+      type: object
+      additionalProperties: false
+      required: [id, name, created_at]
+      properties:
+        id: { $ref: '#/components/schemas/CustomerId' }
+        name: { type: string, minLength: 1, maxLength: 200 }
+        email: { type: string, format: email }
+        created_at: { type: string, format: date-time }
+    CreateCustomerRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        email: { type: string, format: email }
+    CustomerList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Customer' }
+        next_cursor:
+          type: string
+          description: Absent on the last page.
+    InvoiceLine:
+      type: object
+      additionalProperties: false
+      required: [description, quantity, unit_price]
+      properties:
+        description: { type: string, minLength: 1, maxLength: 500 }
+        quantity: { type: integer, minimum: 1 }
+        unit_price: { $ref: '#/components/schemas/Money' }
+        amount:
+          $ref: '#/components/schemas/Money'
+          description: quantity times unit_price; read-only.
+    Payment:
+      type: object
+      additionalProperties: false
+      required: [id, amount, paid_at]
+      properties:
+        id: { $ref: '#/components/schemas/PaymentId' }
+        amount: { $ref: '#/components/schemas/Money' }
+        paid_at: { type: string, format: date-time }
+    Invoice:
+      type: object
+      additionalProperties: false
+      required: [id, customer_id, number, status, issue_date, due_date, currency, lines, payments, total, balance, overdue, created_at]
+      properties:
+        id: { $ref: '#/components/schemas/InvoiceId' }
+        customer_id: { $ref: '#/components/schemas/CustomerId' }
+        number: { type: string, examples: [INV-1042] }
+        status: { $ref: '#/components/schemas/InvoiceStatus' }
+        issue_date: { $ref: '#/components/schemas/Date' }
+        due_date: { $ref: '#/components/schemas/Date' }
+        currency: { $ref: '#/components/schemas/Currency' }
+        lines:
+          type: array
+          items: { $ref: '#/components/schemas/InvoiceLine' }
+        payments:
+          type: array
+          items: { $ref: '#/components/schemas/Payment' }
+        total: { $ref: '#/components/schemas/Money' }
+        balance: { $ref: '#/components/schemas/Money' }
+        overdue:
+          type: boolean
+          description: Derived on every read, never stored.
+        created_at: { type: string, format: date-time }
+    CreateInvoiceRequest:
+      type: object
+      additionalProperties: false
+      required: [customer_id, number, issue_date, due_date, currency, lines]
+      properties:
+        customer_id: { $ref: '#/components/schemas/CustomerId' }
+        number:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: The invoice number, unique per tenant, for example INV-1042.
+        issue_date: { $ref: '#/components/schemas/Date' }
+        due_date: { $ref: '#/components/schemas/Date' }
+        currency: { $ref: '#/components/schemas/Currency' }
+        lines:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            additionalProperties: false
+            required: [description, quantity, unit_price]
+            properties:
+              description: { type: string, minLength: 1, maxLength: 500 }
+              quantity: { type: integer, minimum: 1 }
+              unit_price: { $ref: '#/components/schemas/Money' }
+    RecordPaymentRequest:
+      type: object
+      additionalProperties: false
+      required: [amount]
+      properties:
+        amount: { $ref: '#/components/schemas/Money' }
+        paid_at:
+          type: string
+          format: date-time
+          description: Defaults to now.
+    InvoiceList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Invoice' }
+        next_cursor:
+          type: string
+          description: Absent on the last page.
+    FieldError:
+      type: object
+      additionalProperties: false
+      required: [field, code, message]
+      properties:
+        field: { type: string }
+        code: { type: string }
+        message: { type: string }
+    Problem:
+      type: object
+      description: RFC 9457 problem document, served as application/problem+json.
+      required: [type, title, status, code]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer, minimum: 400, maximum: 599 }
+        code:
+          type: string
+          description: Stable machine code, for example invoice.not_found.
+        detail: { type: string }
+        instance: { type: string }
+        request_id: { type: string }
+        trace_id: { type: string }
+        errors:
+          type: array
+          items: { $ref: '#/components/schemas/FieldError' }

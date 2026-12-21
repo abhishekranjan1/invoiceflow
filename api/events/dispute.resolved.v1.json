@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://invoiceflow.example/events/dispute.resolved.v1.json",
+  "title": "dispute.resolved.v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["dispute_id", "invoice_id", "outcome"],
+  "properties": {
+    "dispute_id": {"type": "string", "minLength": 1},
+    "invoice_id": {"type": "string", "minLength": 1},
+    "outcome": {"type": "string", "enum": ["upheld", "rejected", "settled"]},
+    "credit": {"$ref": "#/$defs/money"}
+  },
+  "if": {"properties": {"outcome": {"const": "settled"}}, "required": ["outcome"]},
+  "then": {"required": ["credit"]},
+  "$defs": {
+    "money": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["amount", "currency"],
+      "properties": {
+        "amount": {"type": "integer", "minimum": 0},
+        "currency": {"type": "string", "pattern": "^[A-Z]{3}$"}
+      }
+    }
+  }
+}

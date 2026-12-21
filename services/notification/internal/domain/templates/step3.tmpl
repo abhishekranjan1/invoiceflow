@@ -1,0 +1,27 @@
+{{define "subject"}}Final notice: invoice {{.Number}}{{end}}
+{{define "text"}}Hello {{.CustomerName}},
+
+This is the final notice for the invoice below. Please pay now or contact us today.
+
+Invoice: {{.Number}}
+Amount due: {{.Amount}}
+Due date: {{.DueDate}}
+Days overdue: {{.DaysOverdue}}
+
+If you have already paid, please ignore this message.
+{{end}}
+{{define "html"}}<!DOCTYPE html>
+<html>
+<body>
+<p>Hello {{.CustomerName}},</p>
+<p>This is the final notice for the invoice below. Please pay now or contact us today.</p>
+<ul>
+<li>Invoice: {{.Number}}</li>
+<li>Amount due: {{.Amount}}</li>
+<li>Due date: {{.DueDate}}</li>
+<li>Days overdue: {{.DaysOverdue}}</li>
+</ul>
+<p>If you have already paid, please ignore this message.</p>
+</body>
+</html>
+{{end}}

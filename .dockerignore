@@ -1,0 +1,10 @@
+.git
+.github
+.shiva
+docs
+node_modules
+web/node_modules
+web/dist
+*.test
+.env
+deploy/compose/.env

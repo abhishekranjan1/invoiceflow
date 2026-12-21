@@ -1,0 +1,58 @@
+name: invoiceflow
+
+# notification-service and its mail catcher. Start with:
+#   docker compose -f docker-compose.yml -f docker-compose.notification.yml up -d --build
+# Add -f docker-compose.observability.yml to send telemetry to the collector.
+# Sent mail is listed at http://127.0.0.1:${INVOICEFLOW_MAILPIT_PORT:-8025} (web page and API).
+x-notification-build: &notification-build
+  context: ../..
+  dockerfile: deploy/docker/Dockerfile.service
+  args:
+    SERVICE: notification
+
+x-notification-db: &notification-db
+  NOTIFICATION_DATABASE_URL: postgres://notification:${NOTIFICATION_DB_PASSWORD:?copy env.example to .env}@postgres:5432/notification?sslmode=disable
+
+services:
+  mailpit:
+    image: axllent/mailpit:v1.21.8
+    ports:
+      - "127.0.0.1:${INVOICEFLOW_MAILPIT_PORT:-8025}:8025"
+
+  notification-migrate:
+    build: *notification-build
+    image: invoiceflow/notification:local
+    command: ["migrate"]
+    environment: *notification-db
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  notification:
+    build: *notification-build
+    image: invoiceflow/notification:local
+    environment:
+      <<: *notification-db
+      NOTIFICATION_NATS_URL: nats://nats:4222
+      NOTIFICATION_SMTP_ADDR: mailpit:1025
+      NOTIFICATION_FROM: InvoiceFlow <billing@invoiceflow.local>
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+      SERVICE_ADDR: ":8080"
+    ports:
+      - "127.0.0.1:${INVOICEFLOW_NOTIFICATION_PORT:-8084}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      nats:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+      notification-migrate:
+        condition: service_completed_successfully
+    # The distroless image has no shell or curl, so the binary probes itself.
+    healthcheck:
+      test: ["CMD", "/app/service", "healthcheck"]
+      interval: 5s
+      timeout: 4s
+      retries: 10

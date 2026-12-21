@@ -1,0 +1,42 @@
+name: invoiceflow
+
+# Core infrastructure. Copy env.example to .env first. Observability is in
+# docker-compose.observability.yml; services add their own files later.
+services:
+  postgres:
+    image: postgres:16.6
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?copy env.example to .env}
+      INVOICE_DB_PASSWORD: ${INVOICE_DB_PASSWORD:?copy env.example to .env}
+      DISPUTE_DB_PASSWORD: ${DISPUTE_DB_PASSWORD:?copy env.example to .env}
+      COLLECTIONS_DB_PASSWORD: ${COLLECTIONS_DB_PASSWORD:?copy env.example to .env}
+      NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?copy env.example to .env}
+    ports:
+      - "127.0.0.1:${INVOICEFLOW_PG_PORT:-55433}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  nats:
+    # The alpine variant has wget, which the health check needs.
+    image: nats:2.10.24-alpine
+    command: ["-js", "-sd", "/data", "-m", "8222"]
+    ports:
+      - "127.0.0.1:${INVOICEFLOW_NATS_PORT:-54222}:4222"
+      - "127.0.0.1:${INVOICEFLOW_NATS_MONITOR_PORT:-58222}:8222"
+    volumes:
+      - nats-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8222/healthz || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  postgres-data:
+  nats-data:

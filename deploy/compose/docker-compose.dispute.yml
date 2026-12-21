@@ -1,0 +1,49 @@
+name: invoiceflow
+
+# dispute-service. Start with:
+#   docker compose -f docker-compose.yml -f docker-compose.dispute.yml up -d --build
+# Add -f docker-compose.observability.yml to send telemetry to the collector.
+x-dispute-build: &dispute-build
+  context: ../..
+  dockerfile: deploy/docker/Dockerfile.service
+  args:
+    SERVICE: dispute
+
+x-dispute-db: &dispute-db
+  DISPUTE_DATABASE_URL: postgres://dispute:${DISPUTE_DB_PASSWORD:?copy env.example to .env}@postgres:5432/dispute?sslmode=disable
+
+services:
+  dispute-migrate:
+    build: *dispute-build
+    image: invoiceflow/dispute:local
+    command: ["migrate"]
+    environment: *dispute-db
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  dispute:
+    build: *dispute-build
+    image: invoiceflow/dispute:local
+    environment:
+      <<: *dispute-db
+      DISPUTE_NATS_URL: nats://nats:4222
+      TRUST_PRINCIPAL_HEADERS: "true"
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+      SERVICE_ADDR: ":8080"
+    ports:
+      - "127.0.0.1:${INVOICEFLOW_DISPUTE_PORT:-8082}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      nats:
+        condition: service_healthy
+      dispute-migrate:
+        condition: service_completed_successfully
+    # The distroless image has no shell or curl, so the binary probes itself.
+    healthcheck:
+      test: ["CMD", "/app/service", "healthcheck"]
+      interval: 5s
+      timeout: 4s
+      retries: 10

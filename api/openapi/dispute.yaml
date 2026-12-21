@@ -1,0 +1,330 @@
+openapi: 3.1.0
+info:
+  title: InvoiceFlow dispute service
+  version: 1.0.0
+  description: >
+    Customer disputes on invoices. One active dispute per invoice; states open, under_review,
+    resolved. Roles come from the trusted principal headers: finance and admin change disputes,
+    viewer, finance, collections_agent and admin read them, and any authenticated role may read
+    the dispute status. Failures are RFC 9457 problem documents.
+servers:
+  - url: /
+paths:
+  /v1/invoices/{invoice_id}/disputes:
+    post:
+      operationId: openDispute
+      summary: Open a dispute on an invoice
+      description: Fails with 409 code dispute.already_open when the invoice has an active dispute.
+      parameters:
+        - $ref: '#/components/parameters/InvoiceId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OpenDisputeRequest'
+      responses:
+        '201':
+          description: Dispute opened
+          headers:
+            Location:
+              description: URL of the new dispute
+              schema:
+                type: string
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Dispute'
+        '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '415': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+        '500': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+  /v1/disputes/{dispute_id}:
+    get:
+      operationId: getDispute
+      summary: Read a dispute with its notes
+      parameters:
+        - $ref: '#/components/parameters/DisputeId'
+      responses:
+        '200':
+          description: The dispute
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Dispute'
+        '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '500': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+  /v1/disputes/{dispute_id}/notes:
+    post:
+      operationId: addDisputeNote
+      summary: Add a note to an unresolved dispute
+      parameters:
+        - $ref: '#/components/parameters/DisputeId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddNoteRequest'
+      responses:
+        '201':
+          description: The dispute with the new note
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Dispute'
+        '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '415': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+        '500': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+  /v1/disputes/{dispute_id}/review:
+    post:
+      operationId: startDisputeReview
+      summary: Move an open dispute to under_review
+      parameters:
+        - $ref: '#/components/parameters/DisputeId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: The dispute, now under review
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Dispute'
+        '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '500': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+  /v1/disputes/{dispute_id}/resolve:
+    post:
+      operationId: resolveDispute
+      summary: Resolve a dispute as upheld, rejected or settled
+      description: A settled outcome must carry a credit no larger than the disputed amount. Only a dispute under review can be resolved.
+      parameters:
+        - $ref: '#/components/parameters/DisputeId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResolveRequest'
+      responses:
+        '200':
+          description: The resolved dispute
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Dispute'
+        '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '415': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+        '500': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+  /v1/invoices/{invoice_id}/dispute-status:
+    get:
+      operationId: getDisputeStatus
+      summary: Is this invoice disputed right now
+      description: Any authenticated role may call it. State none means no dispute exists.
+      parameters:
+        - $ref: '#/components/parameters/InvoiceId'
+      responses:
+        '200':
+          description: The current dispute state of the invoice
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DisputeStatus'
+        '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '500': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+components:
+  parameters:
+    InvoiceId:
+      name: invoice_id
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: '^inv_[0-9A-Za-z]+$'
+    DisputeId:
+      name: dispute_id
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: '^dsp_[0-9A-Za-z]+$'
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: Repeats with the same key and body return the first answer for 24 hours.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 255
+  headers:
+    ETag:
+      description: Version of the resource, for If-Match
+      schema:
+        type: string
+  responses:
+    Problem:
+      description: RFC 9457 problem document
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+  schemas:
+    Money:
+      type: object
+      description: Whole minor units plus an ISO 4217 currency code.
+      additionalProperties: false
+      required: [amount, currency]
+      properties:
+        amount:
+          type: integer
+          format: int64
+          minimum: 0
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+    Problem:
+      type: object
+      required: [type, title, status, code, request_id]
+      properties:
+        type: {type: string}
+        title: {type: string}
+        status: {type: integer}
+        code: {type: string}
+        detail: {type: string}
+        instance: {type: string}
+        request_id: {type: string}
+        trace_id: {type: string}
+        errors:
+          type: array
+          items:
+            type: object
+            required: [field, code, message]
+            properties:
+              field: {type: string}
+              code: {type: string}
+              message: {type: string}
+    OpenDisputeRequest:
+      type: object
+      additionalProperties: false
+      required: [reason, amount]
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        amount:
+          $ref: '#/components/schemas/Money'
+    AddNoteRequest:
+      type: object
+      additionalProperties: false
+      required: [text]
+      properties:
+        text:
+          type: string
+          minLength: 1
+          maxLength: 4000
+    ResolveRequest:
+      type: object
+      additionalProperties: false
+      required: [outcome]
+      properties:
+        outcome:
+          type: string
+          enum: [upheld, rejected, settled]
+        credit:
+          $ref: '#/components/schemas/Money'
+    DisputeNote:
+      type: object
+      required: [id, text, author, created_at]
+      properties:
+        id: {type: string}
+        text: {type: string}
+        author: {type: string}
+        created_at: {type: string, format: date-time}
+    Dispute:
+      type: object
+      required: [id, invoice_id, reason, amount, state, notes, opened_by, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          pattern: '^dsp_[0-9A-Za-z]+$'
+        invoice_id:
+          type: string
+          pattern: '^inv_[0-9A-Za-z]+$'
+        reason: {type: string}
+        amount:
+          $ref: '#/components/schemas/Money'
+        state:
+          type: string
+          enum: [open, under_review, resolved]
+        outcome:
+          type: string
+          enum: [upheld, rejected, settled]
+        credit:
+          $ref: '#/components/schemas/Money'
+        notes:
+          type: array
+          items:
+            $ref: '#/components/schemas/DisputeNote'
+        opened_by: {type: string}
+        resolved_by: {type: string}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+        resolved_at: {type: string, format: date-time}
+    DisputeStatus:
+      type: object
+      required: [invoice_id, state]
+      properties:
+        invoice_id:
+          type: string
+          pattern: '^inv_[0-9A-Za-z]+$'
+        state:
+          type: string
+          enum: [none, open, under_review, resolved]
+        dispute_id:
+          type: string
+          pattern: '^dsp_[0-9A-Za-z]+$'

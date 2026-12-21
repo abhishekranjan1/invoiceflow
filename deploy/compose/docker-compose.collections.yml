@@ -1,0 +1,59 @@
+name: invoiceflow
+
+# collections-service. Start with:
+#   docker compose -f docker-compose.yml -f docker-compose.invoice.yml -f docker-compose.collections.yml up -d --build
+# The invoice service must be in the same stack: collections reads invoices from it.
+x-collections-build: &collections-build
+  context: ../..
+  dockerfile: deploy/docker/Dockerfile.service
+  args:
+    SERVICE: collections
+
+x-collections-db: &collections-db
+  COLLECTIONS_DATABASE_URL: postgres://collections:${COLLECTIONS_DB_PASSWORD:?copy env.example to .env}@postgres:5432/collections?sslmode=disable
+
+services:
+  collections-migrate:
+    build: *collections-build
+    image: invoiceflow/collections:local
+    command: ["migrate"]
+    environment: *collections-db
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  collections:
+    build: *collections-build
+    image: invoiceflow/collections:local
+    environment:
+      <<: *collections-db
+      COLLECTIONS_NATS_URL: nats://nats:4222
+      COLLECTIONS_INVOICE_URL: http://invoice:8080
+      COLLECTIONS_LADDER_DAYS: "1,7,14"
+      COLLECTIONS_RUN_INTERVAL: 1m
+      COLLECTIONS_HOURS_START: "9"
+      COLLECTIONS_HOURS_END: "17"
+      COLLECTIONS_HOURS_TZ: UTC
+      # Every day, so the local demo also works on a weekend.
+      COLLECTIONS_HOURS_DAYS: mon,tue,wed,thu,fri,sat,sun
+      # The demo moves time with PUT /v1/admin/clock.
+      COLLECTIONS_CLOCK_MODE: settable
+      TRUST_PRINCIPAL_HEADERS: "true"
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+      SERVICE_ADDR: ":8080"
+    ports:
+      - "127.0.0.1:${INVOICEFLOW_COLLECTIONS_PORT:-8083}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      nats:
+        condition: service_healthy
+      collections-migrate:
+        condition: service_completed_successfully
+    # The distroless image has no shell or curl, so the binary probes itself.
+    healthcheck:
+      test: ["CMD", "/app/service", "healthcheck"]
+      interval: 5s
+      timeout: 4s
+      retries: 10

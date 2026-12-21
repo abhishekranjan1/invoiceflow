@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://invoiceflow.example/events/reminder.failed.v1.json",
+  "title": "reminder.failed.v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["command_id", "invoice_id", "step", "reason", "retryable"],
+  "properties": {
+    "command_id": {"type": "string", "minLength": 1},
+    "invoice_id": {"type": "string", "minLength": 1},
+    "step": {"type": "integer", "minimum": 1, "maximum": 3},
+    "reason": {"type": "string", "minLength": 1},
+    "retryable": {"type": "boolean"}
+  }
+}
