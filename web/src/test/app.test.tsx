@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { server } from '../mocks/server';
@@ -66,6 +66,48 @@ describe('invoice detail', () => {
     expect(steps).toHaveLength(3);
     expect(screen.getByTestId('suppression-reason')).toHaveTextContent('outside business hours');
     expect(screen.getByTestId('resume-at')).not.toBeEmptyDOMElement();
+  });
+
+  it('shows an empty Credits card when the invoice has no credits', async () => {
+    renderApp(`/invoices/${ids.invOverdue}`);
+    const card = await screen.findByTestId('credits');
+    expect(card).toHaveTextContent('No credits');
+    expect(within(card).queryAllByTestId('credit-row')).toHaveLength(0);
+  });
+
+  it('lists each credit and the balance that already reflects it', async () => {
+    server.use(http.get('*/api/v1/invoice-view/:id', ({ params }) => HttpResponse.json({
+      invoice: {
+        id: params.id, customer_id: ids.atlas, number: 'INV-1043', status: 'partially_paid', issue_date: '2026-11-01', due_date: '2026-11-20',
+        currency: 'USD', overdue: true, created_at: '2026-11-01T08:00:00Z', payments: [],
+        lines: [{ description: 'Pallet jacks', quantity: 6, unit_price: { amount: 45000, currency: 'USD' }, amount: { amount: 270000, currency: 'USD' } }],
+        credits: [{ id: 'crd_1', dispute_id: ids.dispute, amount: { amount: 7550, currency: 'USD' }, created_at: '2026-12-01T10:00:00Z' }],
+        total: { amount: 270000, currency: 'USD' }, balance: { amount: 262450, currency: 'USD' },
+      },
+      customer: { state: 'unavailable' },
+      dispute: { state: 'ok', data: { invoice_id: params.id, state: 'resolved', dispute_id: ids.dispute } },
+      reminders: { state: 'unavailable' },
+    })));
+    renderApp(`/invoices/${ids.invDisputed}`);
+    const rows = await screen.findAllByTestId('credit-row');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toHaveTextContent('$75.50');
+    expect(within(rows[0]!).getByRole('link')).toHaveAttribute('href', `/disputes/${ids.dispute}`);
+    expect(screen.getByTestId('balance')).toHaveTextContent('$2,624.50');
+  });
+
+  it('resolving a dispute as settled credits the invoice', async () => {
+    renderApp(`/disputes/${ids.dispute}`);
+    await userEvent.click(await screen.findByTestId('start-review'));
+    await screen.findByText('Review started.');
+    await userEvent.selectOptions(await screen.findByTestId('resolve-outcome'), 'settled');
+    await userEvent.type(screen.getByTestId('resolve-credit'), '400');
+    await userEvent.click(screen.getByTestId('resolve-submit'));
+    await screen.findByText('Dispute resolved.');
+    cleanup();
+    renderApp(`/invoices/${ids.invDisputed}`);
+    expect(await screen.findAllByTestId('credit-row')).toHaveLength(1);
+    expect(screen.getByTestId('balance')).toHaveTextContent('$2,300.00');
   });
 
   it('links to the dispute when one exists', async () => {

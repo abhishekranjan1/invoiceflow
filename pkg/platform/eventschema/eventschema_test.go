@@ -54,6 +54,7 @@ func TestResolved(t *testing.T) {
 		`{"dispute_id":"d","invoice_id":"i","outcome":"upheld"}`,
 		`{"dispute_id":"d","invoice_id":"i","outcome":"rejected"}`,
 		`{"dispute_id":"d","invoice_id":"i","outcome":"settled","credit":{"amount":500,"currency":"EUR"}}`,
+		`{"dispute_id":"d","invoice_id":"i","outcome":"upheld","amount":{"amount":500,"currency":"EUR"}}`,
 	}
 	for _, b := range ok {
 		if err := Validate("dispute.resolved.v1", []byte(b)); err != nil {

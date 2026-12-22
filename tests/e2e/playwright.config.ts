@@ -5,7 +5,9 @@ import { defineConfig, devices } from '@playwright/test';
 export default defineConfig({
   testDir: '.',
   testMatch: /.*\.spec\.ts/,
-  timeout: 30_000,
+  // Setup hooks reset the demo data (a container build of the seeder), which can take a minute on a busy machine.
+  timeout: 180_000,
+  expect: { timeout: 10_000 },
   retries: 0,
   // One stack, shared data: specs reset and change it, so they run one at a time.
   workers: 1,

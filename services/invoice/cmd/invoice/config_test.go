@@ -10,6 +10,18 @@ import (
 	"github.com/abhishekranjan1/invoiceflow/pkg/platform/config"
 )
 
+func TestLoadConfigRequiresNATSURL(t *testing.T) {
+	t.Setenv("INVOICE_DATABASE_URL", "postgres://u:p@h/invoice")
+	t.Setenv("INVOICE_NATS_URL", "")
+	if _, err := LoadConfig(); err == nil || !strings.Contains(err.Error(), "INVOICE_NATS_URL") {
+		t.Fatalf("want a missing INVOICE_NATS_URL error, got %v", err)
+	}
+	// The migration job has no broker and must not need one.
+	if _, err := LoadDatabaseConfig(); err != nil {
+		t.Fatalf("LoadDatabaseConfig: %v", err)
+	}
+}
+
 func TestLoadConfigRequiresDatabaseURL(t *testing.T) {
 	t.Setenv("INVOICE_DATABASE_URL", "")
 	_, err := LoadConfig()
@@ -21,6 +33,7 @@ func TestLoadConfigRequiresDatabaseURL(t *testing.T) {
 func TestLoadConfigDefaultsAndDBConfig(t *testing.T) {
 	t.Setenv("INVOICE_DATABASE_URL", "postgres://u:p@h/invoice")
 	t.Setenv("INVOICE_DB_MAX_CONNS", "")
+	t.Setenv("INVOICE_NATS_URL", "nats://nats:4222")
 	c, err := LoadConfig()
 	if err != nil {
 		t.Fatal(err)
@@ -40,6 +53,7 @@ func TestLoadConfigDefaultsAndDBConfig(t *testing.T) {
 
 func TestLoadConfigRejectsBadMaxConns(t *testing.T) {
 	t.Setenv("INVOICE_DATABASE_URL", "postgres://u:p@h/invoice")
+	t.Setenv("INVOICE_NATS_URL", "nats://nats:4222")
 	t.Setenv("INVOICE_DB_MAX_CONNS", "many")
 	if _, err := LoadConfig(); err == nil || !strings.Contains(err.Error(), "INVOICE_DB_MAX_CONNS") {
 		t.Fatalf("got %v", err)
@@ -48,6 +62,7 @@ func TestLoadConfigRejectsBadMaxConns(t *testing.T) {
 
 func TestDatabaseURLIsSecretInLogs(t *testing.T) {
 	t.Setenv("INVOICE_DATABASE_URL", "postgres://u:hunter2@h/invoice")
+	t.Setenv("INVOICE_NATS_URL", "nats://nats:4222")
 	c, err := LoadConfig()
 	if err != nil {
 		t.Fatal(err)
@@ -97,7 +112,8 @@ func TestComposeFile(t *testing.T) {
 		t.Fatalf("build %+v", inv.Build)
 	}
 	if inv.Environment["TRUST_PRINCIPAL_HEADERS"] != "true" || inv.Environment["SERVICE_ADDR"] != ":8080" ||
-		inv.Environment["OTEL_EXPORTER_OTLP_ENDPOINT"] != "http://otel-collector:4318" {
+		inv.Environment["OTEL_EXPORTER_OTLP_ENDPOINT"] != "http://otel-collector:4318" ||
+		inv.Environment["INVOICE_NATS_URL"] != "nats://nats:4222" {
 		t.Fatalf("env %+v", inv.Environment)
 	}
 	for name, env := range map[string]map[string]string{"invoice": inv.Environment, "invoice-migrate": mig.Environment} {
@@ -118,6 +134,7 @@ func TestComposeFile(t *testing.T) {
 	}
 	if inv.DependsOn["invoice-migrate"].Condition != "service_completed_successfully" ||
 		inv.DependsOn["postgres"].Condition != "service_healthy" ||
+		inv.DependsOn["nats"].Condition != "service_healthy" ||
 		mig.DependsOn["postgres"].Condition != "service_healthy" {
 		t.Fatalf("depends_on %+v / %+v", inv.DependsOn, mig.DependsOn)
 	}

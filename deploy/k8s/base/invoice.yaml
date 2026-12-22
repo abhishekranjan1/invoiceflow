@@ -84,6 +84,9 @@ spec:
             - name: INVOICE_DATABASE_URL
               valueFrom:
                 secretKeyRef: {name: invoice-database, key: url}
+            - name: INVOICE_NATS_URL
+              valueFrom:
+                secretKeyRef: {name: invoiceflow-nats, key: url}
           startupProbe:
             httpGet: {path: /startupz, port: http}
             periodSeconds: 2

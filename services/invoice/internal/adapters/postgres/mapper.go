@@ -10,7 +10,7 @@ import (
 // invoiceToRows splits an invoice into its header, line and payment rows. Lines are numbered
 // from 1 in order; a line's id is derived from the invoice id and its position so a rewrite of
 // the lines is deterministic.
-func invoiceToRows(inv *domain.Invoice) (invoiceRow, []lineRow, []paymentRow) {
+func invoiceToRows(inv *domain.Invoice) (invoiceRow, []lineRow, []paymentRow, []creditRow) {
 	head := invoiceRow{
 		ID: inv.ID, CustomerID: inv.CustomerID, Number: inv.Number, Status: string(inv.Status),
 		IssueDate: inv.IssueDate, DueDate: inv.DueDate, Currency: inv.Currency,
@@ -27,12 +27,16 @@ func invoiceToRows(inv *domain.Invoice) (invoiceRow, []lineRow, []paymentRow) {
 	for i, p := range inv.Payments {
 		pays[i] = paymentRow{ID: p.ID, AmountMinor: p.Amount.Amount, PaidAt: p.PaidAt}
 	}
-	return head, lines, pays
+	credits := make([]creditRow, len(inv.Credits))
+	for i, c := range inv.Credits {
+		credits[i] = creditRow{ID: c.ID, DisputeID: c.DisputeID, AmountMinor: c.Amount.Amount, Outcome: c.Outcome, CreatedAt: c.CreatedAt}
+	}
+	return head, lines, pays, credits
 }
 
-// invoiceFromRows rebuilds an invoice. Lines and payments must already be in position / paid order.
+// invoiceFromRows rebuilds an invoice. Lines, payments and credits must already be in position / created order.
 // Times come back in UTC whatever the connection's zone is.
-func invoiceFromRows(head invoiceRow, lines []lineRow, pays []paymentRow) (*domain.Invoice, error) {
+func invoiceFromRows(head invoiceRow, lines []lineRow, pays []paymentRow, credits []creditRow) (*domain.Invoice, error) {
 	st, err := domain.ParseStatus(head.Status)
 	if err != nil {
 		return nil, err
@@ -40,7 +44,7 @@ func invoiceFromRows(head invoiceRow, lines []lineRow, pays []paymentRow) (*doma
 	inv := &domain.Invoice{
 		ID: head.ID, CustomerID: head.CustomerID, Number: head.Number, Status: st,
 		IssueDate: head.IssueDate.UTC(), DueDate: head.DueDate.UTC(), Currency: head.Currency,
-		Lines: make([]domain.Line, len(lines)), Payments: make([]domain.Payment, len(pays)),
+		Lines: make([]domain.Line, len(lines)), Payments: make([]domain.Payment, len(pays)), Credits: make([]domain.Credit, len(credits)),
 		CreatedAt: head.CreatedAt.UTC(), Version: head.Version,
 	}
 	for i, r := range lines {
@@ -52,6 +56,12 @@ func invoiceFromRows(head invoiceRow, lines []lineRow, pays []paymentRow) (*doma
 	for i, r := range pays {
 		inv.Payments[i] = domain.Payment{
 			ID: r.ID, Amount: domain.Money{Amount: r.AmountMinor, Currency: head.Currency}, PaidAt: r.PaidAt.UTC(),
+		}
+	}
+	for i, r := range credits {
+		inv.Credits[i] = domain.Credit{
+			ID: r.ID, DisputeID: r.DisputeID, Amount: domain.Money{Amount: r.AmountMinor, Currency: head.Currency},
+			Outcome: r.Outcome, CreatedAt: r.CreatedAt.UTC(),
 		}
 	}
 	return inv, nil

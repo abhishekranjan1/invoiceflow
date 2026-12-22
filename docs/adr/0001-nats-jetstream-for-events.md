@@ -12,4 +12,4 @@ Use NATS JetStream. Events go on streams with durable consumers; the send-remind
 - One small broker to run in Compose and, in the cluster, as an external input (a URL in a Secret per service).
 - Consumers must be idempotent: delivery is at least once (see ADR 0002 and the inbox tables).
 - Kafka was not chosen: heavier to run for a demo, and ordering and partitions are not needed here.
-- The invoice service has no broker setting today, so it needs no network path to NATS.
+- The invoice service consumes `dispute.resolved` (to credit the invoice), so it has a broker setting (`INVOICE_NATS_URL`) and a network path to NATS; its migration job needs neither.

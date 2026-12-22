@@ -28,6 +28,7 @@ type resolvedPayload struct {
 	InvoiceID string `json:"invoice_id"`
 	Outcome   string `json:"outcome"`
 	Credit    *money `json:"credit,omitempty"`
+	Amount    *money `json:"amount,omitempty"` // the disputed amount; upheld credits all of it
 }
 
 // mapped is a domain event turned into its wire form.
@@ -49,6 +50,9 @@ func toWire(e domain.Event) (mapped, error) {
 		p := resolvedPayload{DisputeID: ev.DisputeID, InvoiceID: ev.InvoiceID, Outcome: string(ev.Outcome)}
 		if ev.Credit != nil {
 			p.Credit = &money{ev.Credit.Amount, ev.Credit.Currency}
+		}
+		if ev.Amount.Currency != "" {
+			p.Amount = &money{ev.Amount.Amount, ev.Amount.Currency}
 		}
 		return mapped{"dispute.resolved", p, ev.OccurredAt}, nil
 	default:

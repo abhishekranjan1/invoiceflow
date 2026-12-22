@@ -21,6 +21,7 @@ const (
 	invID      = "inv_01J9ZQ3V8K2M4N5P6R7S8T9W0X"
 	cusID      = "cus_01J9ZQ3V8K2M4N5P6R7S8T9W0X"
 	payID      = "pay_01J9ZQ3V8K2M4N5P6R7S8T9W0X"
+	crdID      = "crd_01J9ZQ3V8K2M4N5P6R7S8T9W0X"
 )
 
 var now = time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
@@ -116,11 +117,28 @@ func TestEmptyListsMarshalAsArrays(t *testing.T) {
 		t.Fatalf("customer list: %s", body)
 	}
 	inv := invoice(domain.StatusOpen, "2026-12-31", 0)
-	inv.Payments = nil
+	inv.Payments, inv.Credits = nil, nil
 	b, _ := json.Marshal(ToInvoiceResponse(inv, now))
-	if !strings.Contains(string(b), `"payments":[]`) {
-		t.Fatalf("payments must be []: %s", b)
+	if !strings.Contains(string(b), `"payments":[]`) || !strings.Contains(string(b), `"credits":[]`) {
+		t.Fatalf("payments and credits must be []: %s", b)
 	}
+}
+
+func TestInvoiceWithCreditsMatchesTheSpec(t *testing.T) {
+	inv := invoice(domain.StatusOpen, "2026-12-31", 0) // total 3750
+	if _, _, err := inv.ApplyCredit(crdID, "dsp_01J9ZQ3V8K2M4N5P6R7S8T9W0X", "settled", usd(750), now); err != nil {
+		t.Fatal(err)
+	}
+	resp := ToInvoiceResponse(inv, now)
+	if len(resp.Credits) != 1 || resp.Credits[0].ID != crdID || resp.Credits[0].Amount != (Money{750, "USD"}) ||
+		resp.Credits[0].DisputeID == "" || !resp.Credits[0].CreatedAt.Equal(now) || resp.Balance != (Money{3000, "USD"}) {
+		t.Fatalf("response %+v", resp)
+	}
+	body := check(t, http.MethodGet, "/v1/invoices/"+invID, 200, resp)
+	if !strings.Contains(string(body), `"credits":[{"id":"`+crdID+`"`) {
+		t.Fatalf("credits missing in %s", body)
+	}
+	check(t, http.MethodGet, "/v1/invoices", 200, ToInvoiceList(app.Page[*domain.Invoice]{Items: []*domain.Invoice{inv}}, now))
 }
 
 func TestListCursor(t *testing.T) {

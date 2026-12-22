@@ -47,6 +47,7 @@ type Invoice struct {
 	Currency   string
 	Lines      []Line
 	Payments   []Payment
+	Credits    []Credit
 	CreatedAt  time.Time
 	Version    int
 }
@@ -68,7 +69,7 @@ func NewInvoice(p NewInvoiceParams) (*Invoice, error) {
 	inv := &Invoice{
 		ID: p.ID, CustomerID: p.CustomerID, Number: p.Number, Status: StatusDraft,
 		IssueDate: day(p.IssueDate), DueDate: day(p.DueDate), Currency: p.Currency,
-		Lines: append([]Line(nil), p.Lines...), Payments: []Payment{}, CreatedAt: p.CreatedAt, Version: 1,
+		Lines: append([]Line(nil), p.Lines...), Payments: []Payment{}, Credits: []Credit{}, CreatedAt: p.CreatedAt, Version: 1,
 	}
 	if err := inv.Validate(); err != nil {
 		return nil, err
@@ -137,10 +138,13 @@ func (i *Invoice) Paid() Money {
 	return paid
 }
 
-// Balance is the total minus the payments; never negative.
+// Balance is the total minus the payments and the credits; never negative.
 func (i *Invoice) Balance() Money {
 	b, err := i.Total().Sub(i.Paid())
 	if err != nil {
+		return Money{Currency: i.Currency}
+	}
+	if b, err = b.Sub(i.Credited()); err != nil {
 		return Money{Currency: i.Currency}
 	}
 	return b

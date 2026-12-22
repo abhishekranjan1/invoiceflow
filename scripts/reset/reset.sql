@@ -10,7 +10,7 @@
 DO $reset$
 DECLARE
     wanted   text[] := ARRAY[
-        'customers', 'invoices', 'invoice_lines', 'payments', 'idempotency_keys',
+        'customers', 'invoices', 'invoice_lines', 'payments', 'credits', 'idempotency_keys',
         'disputes', 'dispute_notes', 'dispute_audit',
         'reminder_plans', 'reminders',
         'deliveries', 'processed_commands',

@@ -30,10 +30,11 @@ function invoice(p: Partial<Invoice> & Pick<Invoice, 'id' | 'customer_id' | 'num
   const lines = p.lines ?? [line('Consulting', 10, 48000)];
   const total = lines.reduce((s, l) => s + l.unit_price.amount * l.quantity, 0);
   const paid = (p.payments ?? []).reduce((s, x) => s + x.amount.amount, 0);
+  const credited = (p.credits ?? []).reduce((s, x) => s + x.amount.amount, 0);
   return {
-    status: 'open', issue_date: '2026-11-01', due_date: '2026-12-01', currency: 'USD', payments: [], overdue: false,
+    status: 'open', issue_date: '2026-11-01', due_date: '2026-12-01', currency: 'USD', payments: [], credits: [], overdue: false,
     created_at: '2026-11-01T08:00:00Z', ...p, lines,
-    total: money(total, p.currency ?? 'USD'), balance: money(total - paid, p.currency ?? 'USD'),
+    total: money(total, p.currency ?? 'USD'), balance: money(total - paid - credited, p.currency ?? 'USD'),
   };
 }
 

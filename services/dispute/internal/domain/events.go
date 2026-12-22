@@ -24,12 +24,14 @@ type DisputeOpened struct {
 
 func (DisputeOpened) EventType() string { return TypeDisputeOpened }
 
-// DisputeResolved is announced when a dispute is resolved; Credit is set only for settled.
+// DisputeResolved is announced when a dispute is resolved; Credit is set only for settled. Amount is
+// always the disputed amount, so the invoice service can credit all of it on upheld.
 type DisputeResolved struct {
 	DisputeID  string
 	InvoiceID  string
 	Outcome    Outcome
 	Credit     *Money
+	Amount     Money
 	ResolvedBy string
 	OccurredAt time.Time
 }
@@ -50,7 +52,7 @@ func NewDisputeResolved(d *Dispute) (DisputeResolved, error) {
 		return DisputeResolved{}, ErrNotResolved
 	}
 	ev := DisputeResolved{
-		DisputeID: d.ID, InvoiceID: d.InvoiceID, Outcome: d.Outcome,
+		DisputeID: d.ID, InvoiceID: d.InvoiceID, Outcome: d.Outcome, Amount: d.Amount,
 		ResolvedBy: d.ResolvedBy, OccurredAt: *d.ResolvedAt,
 	}
 	if d.Credit != nil {

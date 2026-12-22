@@ -80,3 +80,24 @@ func TestDownDropsEveryTable(t *testing.T) {
 		t.Error("invoices must be dropped before customers")
 	}
 }
+
+func TestCreditsMigration(t *testing.T) {
+	up, down := read(t, "0002_credits.up.sql"), read(t, "0002_credits.down.sql")
+	for _, want := range []string{"CREATE TABLE credits", "CREATE TABLE processed_events", "UNIQUE (tenant_id, dispute_id)",
+		"CHECK (amount_minor > 0)", "REFERENCES invoices (id)"} {
+		if !strings.Contains(up, want) {
+			t.Errorf("0002 up lacks %q", want)
+		}
+	}
+	// Expand only: no destructive statement in the up migration.
+	for _, bad := range []string{"DROP ", "ALTER TABLE", "TRUNCATE", "DELETE "} {
+		if strings.Contains(strings.ToUpper(up), bad) {
+			t.Errorf("0002 up is not expand-only: contains %q", bad)
+		}
+	}
+	for _, tbl := range []string{"credits", "processed_events"} {
+		if !strings.Contains(down, "DROP TABLE IF EXISTS "+tbl) {
+			t.Errorf("0002 down does not drop %s", tbl)
+		}
+	}
+}

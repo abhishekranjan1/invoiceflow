@@ -28,6 +28,7 @@ services:
     image: invoiceflow/invoice:local
     environment:
       <<: *invoice-db
+      INVOICE_NATS_URL: nats://nats:4222
       TRUST_PRINCIPAL_HEADERS: "true"
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
       SERVICE_ADDR: ":8080"
@@ -35,6 +36,8 @@ services:
       - "127.0.0.1:${INVOICEFLOW_INVOICE_PORT:-8081}:8080"
     depends_on:
       postgres:
+        condition: service_healthy
+      nats:
         condition: service_healthy
       invoice-migrate:
         condition: service_completed_successfully

@@ -39,6 +39,19 @@ function page<T>(all: T[], url: URL): Page<T> {
 const etag = () => `"v${state.version}"`;
 const disputeResponse = (d: Dispute, status = 200) => HttpResponse.json(d, { status, headers: { ETag: etag() } });
 
+// Mirrors the invoice service: settled credits the agreed credit, upheld the disputed amount, both
+// cut to the balance; rejected credits nothing.
+function creditInvoice(d: Dispute) {
+  const inv = state.invoices.find((i) => i.id === d.invoice_id);
+  const amount = d.outcome === 'settled' ? d.credit : d.outcome === 'upheld' ? d.amount : undefined;
+  if (!inv || !amount || (inv.status !== 'open' && inv.status !== 'partially_paid')) return;
+  const credited = Math.min(amount.amount, inv.balance.amount);
+  if (credited <= 0) return;
+  inv.credits.push({ id: `crd_${Date.now()}`, dispute_id: d.id, amount: { amount: credited, currency: inv.currency }, created_at: new Date().toISOString() });
+  inv.balance = { ...inv.balance, amount: inv.balance.amount - credited };
+  inv.status = inv.balance.amount === 0 ? 'paid' : 'partially_paid';
+}
+
 export const handlers = [
   http.get('*/api/v1/me', ({ request }) => {
     const role = roleOf(request);
@@ -142,6 +155,7 @@ export const handlers = [
     if (d.state !== 'under_review') return problem(409, 'Conflict', 'Only a dispute under review can be resolved.');
     const body = (await request.json()) as Pick<Dispute, 'outcome' | 'credit'>;
     Object.assign(d, { state: 'resolved', outcome: body.outcome, credit: body.credit, resolved_by: 'Dana Mock', resolved_at: new Date().toISOString() });
+    creditInvoice(d);
     state.version++;
     return disputeResponse(d);
   }),

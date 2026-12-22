@@ -13,10 +13,13 @@ import (
 
 	"github.com/abhishekranjan1/invoiceflow/pkg/platform/clock"
 	"github.com/abhishekranjan1/invoiceflow/pkg/platform/db"
+	"github.com/abhishekranjan1/invoiceflow/pkg/platform/eventbus/nats"
 	"github.com/abhishekranjan1/invoiceflow/pkg/platform/health"
 	"github.com/abhishekranjan1/invoiceflow/pkg/platform/idempotency"
+	"github.com/abhishekranjan1/invoiceflow/pkg/platform/inbox"
 	"github.com/abhishekranjan1/invoiceflow/pkg/platform/migrate"
 	"github.com/abhishekranjan1/invoiceflow/pkg/platform/server"
+	"github.com/abhishekranjan1/invoiceflow/services/invoice/internal/adapters/events"
 	"github.com/abhishekranjan1/invoiceflow/services/invoice/internal/adapters/httpapi"
 	"github.com/abhishekranjan1/invoiceflow/services/invoice/internal/adapters/postgres"
 	"github.com/abhishekranjan1/invoiceflow/services/invoice/internal/app"
@@ -39,11 +42,16 @@ func run(args []string) error {
 	if len(args) > 0 && args[0] == "healthcheck" {
 		return healthcheck()
 	}
-	cfg, err := LoadConfig()
-	if err != nil {
+	if len(args) > 0 && args[0] == "migrate" {
+		dc, err := LoadDatabaseConfig()
+		if err != nil {
+			return err
+		}
+		_, err = migrate.Subcommand(args, dc.DatabaseURL, migrations.Files, ".")
 		return err
 	}
-	if handled, err := migrate.Subcommand(args, cfg.DatabaseURL, migrations.Files, "."); handled {
+	cfg, err := LoadConfig()
+	if err != nil {
 		return err
 	}
 
@@ -64,6 +72,17 @@ func run(args []string) error {
 		Clock:     clk,
 		IDs:       app.ULIDs{},
 	})
+	_, js, err := nats.Connect(ctx, nats.Config{URL: cfg.NATSURL, Name: serviceName})
+	if err != nil {
+		return err
+	}
+	if err := nats.EnsureStreams(ctx, js); err != nil {
+		return err
+	}
+	// Dispute outcomes credit invoices; the inbox makes each event count once.
+	if err := events.NewConsumer(svc, inbox.NewPostgres(pool)).Subscribe(ctx, nats.New(js)); err != nil {
+		return err
+	}
 	// server.Run applies authentication; the router must not wrap it again.
 	handler := httpapi.NewRouter(svc, idempotency.NewPostgres(pool, clk), clk)
 	slog.Info("starting", "service", serviceName, "version", version)
