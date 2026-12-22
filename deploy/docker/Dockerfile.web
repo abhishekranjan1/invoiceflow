@@ -7,7 +7,7 @@
 #   WEB_API_BASE_URL, WEB_OIDC_POST_LOGOUT_REDIRECT_URI, WEB_OIDC_SCOPE, WEB_OTEL_EXPORTER_OTLP_ENDPOINT   optional
 #   CSP_CONNECT_SRC   origins the page may call (the Content-Security-Policy connect-src)
 ARG NODE_VERSION=22
-ARG NGINX_VERSION=1.27
+ARG NGINX_VERSION=1.30
 
 FROM node:${NODE_VERSION}-alpine AS build
 WORKDIR /src/web
@@ -16,7 +16,7 @@ RUN npm ci
 COPY web/ ./
 RUN npm run build
 
-FROM nginxinc/nginx-unprivileged:${NGINX_VERSION}-alpine
+FROM nginxinc/nginx-unprivileged:${NGINX_VERSION}-alpine-slim
 # Origins the browser may call, for the Content-Security-Policy connect-src (set at run time).
 ENV CSP_CONNECT_SRC="'self'"
 # Optional settings default to empty so the template always renders; the required ones are checked
