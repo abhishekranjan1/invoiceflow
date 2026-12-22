@@ -72,6 +72,7 @@ func cloneInvoice(i *domain.Invoice) *domain.Invoice {
 	c := *i
 	c.Lines = append([]domain.Line(nil), i.Lines...)
 	c.Payments = append([]domain.Payment{}, i.Payments...)
+	c.Credits = append([]domain.Credit{}, i.Credits...)
 	return &c
 }
 

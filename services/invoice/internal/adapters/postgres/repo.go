@@ -73,6 +73,18 @@ FROM payments
 WHERE tenant_id = $1 AND invoice_id = ANY($2)
 ORDER BY invoice_id, created_at, id`
 
+	// Credits keep the order they were added in.
+	sqlCreditsFor = `SELECT invoice_id, id, dispute_id, amount_minor, outcome, created_at
+FROM credits
+WHERE tenant_id = $1 AND invoice_id = ANY($2)
+ORDER BY invoice_id, created_at, id`
+
+	// Credits are append-only. A repeat save of the same credit, or a second credit for the same
+	// dispute, is ignored (unique (tenant_id, dispute_id)): that is what makes crediting idempotent.
+	sqlInsertCredit = `INSERT INTO credits (id, tenant_id, invoice_id, dispute_id, amount_minor, outcome, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+ON CONFLICT DO NOTHING`
+
 	sqlInvoiceVersion = `SELECT version FROM invoices WHERE tenant_id = $1 AND id = $2`
 
 	sqlUpdateInvoice = `UPDATE invoices
@@ -99,12 +111,14 @@ ON CONFLICT (id) DO UPDATE
 SET amount_minor = EXCLUDED.amount_minor, paid_at = EXCLUDED.paid_at
 WHERE payments.tenant_id = EXCLUDED.tenant_id AND payments.invoice_id = EXCLUDED.invoice_id`
 
-	// balanceOwed is true when line totals exceed the payments. Totals are summed as numeric so a
+	// balanceOwed is true when line totals exceed the payments and credits. Totals are summed as numeric so a
 	// large quantity times price cannot overflow here; the domain already refuses such invoices.
 	balanceOwed = `(COALESCE((SELECT SUM(l.quantity::numeric * l.amount_minor)
                           FROM invoice_lines l WHERE l.tenant_id = i.tenant_id AND l.invoice_id = i.id), 0)
      - COALESCE((SELECT SUM(p.amount_minor)
-                 FROM payments p WHERE p.tenant_id = i.tenant_id AND p.invoice_id = i.id), 0)) > 0`
+                 FROM payments p WHERE p.tenant_id = i.tenant_id AND p.invoice_id = i.id), 0)
+     - COALESCE((SELECT SUM(c.amount_minor)
+                 FROM credits c WHERE c.tenant_id = i.tenant_id AND c.invoice_id = i.id), 0)) > 0`
 
 	// Overdue is derived: money still owed on an open or part-paid invoice past its due date.
 	overdueExpr = `(i.status IN ('open', 'partially_paid') AND i.due_date < $6::date AND ` + balanceOwed + `)`
@@ -191,7 +205,7 @@ func scanInvoiceHead(h *invoiceRow) []any {
 	return []any{&h.ID, &h.CustomerID, &h.Number, &h.Status, &h.IssueDate, &h.DueDate, &h.Currency, &h.CreatedAt, &h.Version}
 }
 
-// loadInvoices fetches the lines and payments of all heads in two queries and builds the invoices
+// loadInvoices fetches the lines, payments and credits of all heads in three queries and builds the invoices
 // in the order of heads.
 func loadInvoices(ctx context.Context, q db.Querier, tid string, heads []invoiceRow) ([]*domain.Invoice, error) {
 	if len(heads) == 0 {
@@ -237,9 +251,27 @@ func loadInvoices(ctx context.Context, q db.Querier, tid string, heads []invoice
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("postgres: read payments: %w", err)
 	}
+	credits := map[string][]creditRow{}
+	rows, err = q.Query(ctx, sqlCreditsFor, tid, ids)
+	if err != nil {
+		return nil, fmt.Errorf("postgres: read credits: %w", err)
+	}
+	for rows.Next() {
+		var inv string
+		var r creditRow
+		if err := rows.Scan(&inv, &r.ID, &r.DisputeID, &r.AmountMinor, &r.Outcome, &r.CreatedAt); err != nil {
+			rows.Close()
+			return nil, fmt.Errorf("postgres: scan credit: %w", err)
+		}
+		credits[inv] = append(credits[inv], r)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("postgres: read credits: %w", err)
+	}
 	out := make([]*domain.Invoice, len(heads))
 	for i, h := range heads {
-		if out[i], err = invoiceFromRows(h, lines[h.ID], pays[h.ID]); err != nil {
+		if out[i], err = invoiceFromRows(h, lines[h.ID], pays[h.ID], credits[h.ID]); err != nil {
 			return nil, fmt.Errorf("postgres: invoice %s: %w", h.ID, err)
 		}
 	}
@@ -248,7 +280,7 @@ func loadInvoices(ctx context.Context, q db.Querier, tid string, heads []invoice
 
 // Save implements ports.InvoiceRepo. It runs in one transaction (joining the caller's when there
 // is one): update the header guarded by the version, or insert when the id is new, then rewrite
-// the lines and upsert the payments. inv.Version changes only when everything succeeded.
+// the lines, upsert the payments and insert new credits. inv.Version changes only when everything succeeded.
 func (s *Store) Save(ctx context.Context, inv *domain.Invoice) error {
 	tid, err := tenant(ctx)
 	if err != nil {
@@ -259,7 +291,7 @@ func (s *Store) Save(ctx context.Context, inv *domain.Invoice) error {
 			return errors.New("postgres: a payment needs an id before it is saved")
 		}
 	}
-	head, lines, pays := invoiceToRows(inv)
+	head, lines, pays, credits := invoiceToRows(inv)
 	if head.Version < 1 {
 		head.Version = 1
 	}
@@ -288,6 +320,14 @@ func (s *Store) Save(ctx context.Context, inv *domain.Invoice) error {
 			}
 			if tag.RowsAffected() == 0 {
 				return fmt.Errorf("postgres: payment %s belongs to another invoice", p.ID)
+			}
+		}
+		for _, c := range credits {
+			if c.ID == "" {
+				return errors.New("postgres: a credit needs an id before it is saved")
+			}
+			if _, err := q.Exec(ctx, sqlInsertCredit, c.ID, tid, head.ID, c.DisputeID, c.AmountMinor, c.Outcome, c.CreatedAt); err != nil {
+				return fmt.Errorf("postgres: save credit: %w", err)
 			}
 		}
 		return nil

@@ -50,6 +50,7 @@ export function InvoiceDetailPage() {
           </Card>
           <Lines inv={inv} />
           <Payments inv={inv} canRecord={permissions.canRecordPayments} />
+          <Credits inv={inv} />
         </div>
         <div className="space-y-5">
           <DisputePanel invoiceId={inv.id} invoice={inv} section={view.dispute} onRetry={retry} />
@@ -108,6 +109,28 @@ function Payments({ inv, canRecord }: { inv: Invoice; canRecord: boolean }) {
         </ul>
       )}
       {canRecord && open && <PaymentForm invoice={inv} />}
+    </Card>
+  );
+}
+
+function Credits({ inv }: { inv: Invoice }) {
+  return (
+    <Card title="Credits" testId="credits">
+      {inv.credits.length === 0 ? (
+        <EmptyState title="No credits" />
+      ) : (
+        <ul className="divide-y divide-line">
+          {inv.credits.map((c) => (
+            <li key={c.id} className="py-2 flex justify-between text-sm" data-testid="credit-row">
+              <span>
+                {formatDateTime(c.created_at)} <span className="text-ink-soft">from dispute</span>{' '}
+                <Link to={`/disputes/${c.dispute_id}`}>{c.dispute_id}</Link>
+              </span>
+              <span>{formatMoney(c.amount)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
     </Card>
   );
 }

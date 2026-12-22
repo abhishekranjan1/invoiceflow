@@ -23,6 +23,7 @@ const (
 	PrefixCustomer = "cus_"
 	PrefixInvoice  = "inv_"
 	PrefixPayment  = "pay_"
+	PrefixCredit   = "crd_"
 )
 
 // IDGenerator makes new ids so tests can be deterministic.

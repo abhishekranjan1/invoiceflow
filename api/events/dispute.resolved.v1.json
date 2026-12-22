@@ -9,7 +9,8 @@
     "dispute_id": {"type": "string", "minLength": 1},
     "invoice_id": {"type": "string", "minLength": 1},
     "outcome": {"type": "string", "enum": ["upheld", "rejected", "settled"]},
-    "credit": {"$ref": "#/$defs/money"}
+    "credit": {"$ref": "#/$defs/money"},
+    "amount": {"$ref": "#/$defs/money"}
   },
   "if": {"properties": {"outcome": {"const": "settled"}}, "required": ["outcome"]},
   "then": {"required": ["credit"]},

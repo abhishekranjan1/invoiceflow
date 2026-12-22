@@ -44,6 +44,7 @@ func ToInvoiceResponse(inv *domain.Invoice, now time.Time) InvoiceResponse {
 		Currency: inv.Currency,
 		Lines:    make([]InvoiceLineResponse, len(inv.Lines)),
 		Payments: make([]PaymentResponse, len(inv.Payments)),
+		Credits:  make([]CreditResponse, len(inv.Credits)),
 		Total:    toMoney(inv.Total()), Balance: toMoney(inv.Balance()),
 		Overdue: inv.IsOverdue(now), CreatedAt: inv.CreatedAt.UTC(),
 	}
@@ -58,6 +59,9 @@ func ToInvoiceResponse(inv *domain.Invoice, now time.Time) InvoiceResponse {
 	}
 	for i, p := range inv.Payments {
 		out.Payments[i] = ToPaymentResponse(p)
+	}
+	for i, c := range inv.Credits {
+		out.Credits[i] = CreditResponse{ID: c.ID, DisputeID: c.DisputeID, Amount: toMoney(c.Amount), CreatedAt: c.CreatedAt.UTC()}
 	}
 	return out
 }

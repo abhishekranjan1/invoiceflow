@@ -455,3 +455,108 @@ func TestConcurrentUpdatesOneWins(t *testing.T) {
 		t.Fatalf("version %d after %d successful saves", got.Version, ok)
 	}
 }
+
+func TestCreditsRoundTripAndBalance(t *testing.T) {
+	s, _, ctx := env(t)
+	c := newCustomer(t, s, ctx, "Credit Co")
+	inv := newInvoice(t, c.ID, "INV-CR1", day(2026, 12, 31), time.Now().UTC().Truncate(time.Microsecond))
+	if err := s.Save(ctx, inv); err != nil {
+		t.Fatal(err)
+	}
+	at := time.Now().UTC().Truncate(time.Microsecond)
+	got, err := s.Get(ctx, inv.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, applied, err := got.ApplyCredit("crd_"+inv.ID, "dsp_1", "settled", usd(7550), at); err != nil || !applied {
+		t.Fatalf("applied=%v err=%v", applied, err)
+	}
+	if err := s.Save(ctx, got); err != nil {
+		t.Fatal(err)
+	}
+	back, err := s.Get(ctx, inv.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(back.Credits) != 1 || back.Credits[0].Amount != usd(7550) || back.Credits[0].DisputeID != "dsp_1" ||
+		back.Credits[0].Outcome != "settled" || !back.Credits[0].CreatedAt.Equal(at) {
+		t.Fatalf("credits %+v", back.Credits)
+	}
+	if back.Balance() != usd(inv.Total().Amount-7550) || back.Status != domain.StatusPartiallyPaid {
+		t.Fatalf("balance %v status %s", back.Balance(), back.Status)
+	}
+	// Saving again keeps a single row, and the list sees the credit too.
+	if err := s.Save(ctx, back); err != nil {
+		t.Fatal(err)
+	}
+	rows := mustList(t, s, ctx)
+	if len(rows) != 1 || len(rows[0].Credits) != 1 {
+		t.Fatalf("list %+v", rows)
+	}
+}
+
+// The unique (tenant, dispute) constraint is the last line of defence: a second credit for the
+// same dispute, even under a new id, is not stored.
+func TestOneCreditPerDisputeInTheDatabase(t *testing.T) {
+	s, _, ctx := env(t)
+	c := newCustomer(t, s, ctx, "Dup Co")
+	inv := newInvoice(t, c.ID, "INV-CR2", day(2026, 12, 31), time.Now().UTC().Truncate(time.Microsecond))
+	if err := s.Save(ctx, inv); err != nil {
+		t.Fatal(err)
+	}
+	at := time.Now().UTC().Truncate(time.Microsecond)
+	a, _ := s.Get(ctx, inv.ID)
+	if _, _, err := a.ApplyCredit("crd_a_"+inv.ID, "dsp_same", "settled", usd(1000), at); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Save(ctx, a); err != nil {
+		t.Fatal(err)
+	}
+	// Forge a second credit for the same dispute under another id, bypassing the domain guard.
+	b, _ := s.Get(ctx, inv.ID)
+	b.Credits = append(b.Credits, domain.Credit{ID: "crd_b_" + inv.ID, DisputeID: "dsp_same", Amount: usd(1000), Outcome: "settled", CreatedAt: at})
+	if err := s.Save(ctx, b); err != nil {
+		t.Fatal(err)
+	}
+	back, _ := s.Get(ctx, inv.ID)
+	if len(back.Credits) != 1 || back.Credits[0].ID != "crd_a_"+inv.ID {
+		t.Fatalf("credits %+v", back.Credits)
+	}
+}
+
+func TestCreditsAreTenantScopedAndCountInOverdue(t *testing.T) {
+	s, _, ctx := env(t)
+	c := newCustomer(t, s, ctx, "Tenant Co")
+	inv := newInvoice(t, c.ID, "INV-CR3", day(2026, 12, 1), time.Now().UTC().Truncate(time.Microsecond))
+	if err := s.Save(ctx, inv); err != nil {
+		t.Fatal(err)
+	}
+	g, _ := s.Get(ctx, inv.ID)
+	if _, _, err := g.ApplyCredit("crd_t_"+inv.ID, "dsp_t", "upheld", usd(1000), time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Save(ctx, g); err != nil {
+		t.Fatal(err)
+	}
+	other := reqctx.WithTenantID(context.Background(), "another-tenant-"+inv.ID)
+	if _, err := s.Get(other, inv.ID); !errors.Is(err, ports.ErrNotFound) {
+		t.Fatalf("other tenant sees the invoice: %v", err)
+	}
+	// Still owed after a part credit: overdue. SQL and domain must agree.
+	yes := true
+	today := day(2026, 12, 20)
+	rows, err := s.List(ctx, ports.Filter{Overdue: &yes, Today: today})
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("rows=%d err=%v", len(rows), err)
+	}
+	// Credits that cover the whole total leave nothing owed: not overdue, whatever the status says.
+	full := rows[0]
+	full.Credits = append(full.Credits, domain.Credit{ID: "crd_u_" + inv.ID, DisputeID: "dsp_u", Amount: full.Balance(), Outcome: "upheld", CreatedAt: time.Now().UTC()})
+	if err := s.Save(ctx, full); err != nil {
+		t.Fatal(err)
+	}
+	rows, err = s.List(ctx, ports.Filter{Overdue: &yes, Today: today})
+	if err != nil || len(rows) != 0 {
+		t.Fatalf("a fully credited invoice is overdue: rows=%d err=%v", len(rows), err)
+	}
+}

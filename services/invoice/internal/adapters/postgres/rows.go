@@ -32,6 +32,14 @@ type paymentRow struct {
 	PaidAt      time.Time
 }
 
+type creditRow struct {
+	ID          string
+	DisputeID   string
+	AmountMinor int64
+	Outcome     string
+	CreatedAt   time.Time
+}
+
 type customerRow struct {
 	ID        string
 	Name      string

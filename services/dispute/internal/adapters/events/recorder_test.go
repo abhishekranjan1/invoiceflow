@@ -61,7 +61,8 @@ func TestRecordsResolvedEvent(t *testing.T) {
 	rec := NewRecorder(store, nil)
 	credit := domain.Money{Amount: 2000, Currency: "EUR"}
 	err := rec.Record(context.Background(), domain.DisputeResolved{
-		DisputeID: "dsp_1", InvoiceID: "inv_1", Outcome: domain.OutcomeSettled, Credit: &credit, OccurredAt: at,
+		DisputeID: "dsp_1", InvoiceID: "inv_1", Outcome: domain.OutcomeSettled, Credit: &credit,
+		Amount: domain.Money{Amount: 5000, Currency: "EUR"}, OccurredAt: at,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -75,6 +76,28 @@ func TestRecordsResolvedEvent(t *testing.T) {
 	c, _ := got["credit"].(map[string]any)
 	if got["outcome"] != "settled" || c["amount"] != float64(2000) || c["currency"] != "EUR" {
 		t.Fatalf("payload %s", rows[0].Envelope.Data)
+	}
+	// The disputed amount rides along so the invoice service can credit it all on upheld.
+	a, _ := got["amount"].(map[string]any)
+	if a["amount"] != float64(5000) || a["currency"] != "EUR" {
+		t.Fatalf("disputed amount missing: %s", rows[0].Envelope.Data)
+	}
+}
+
+func TestUpheldCarriesTheDisputedAmountAndNoCredit(t *testing.T) {
+	store := outbox.NewMemory()
+	err := NewRecorder(store, nil).Record(context.Background(), domain.DisputeResolved{
+		DisputeID: "dsp_1", InvoiceID: "inv_1", Outcome: domain.OutcomeUpheld,
+		Amount: domain.Money{Amount: 7550, Currency: "USD"}, OccurredAt: at,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got map[string]any
+	_ = json.Unmarshal(pending(t, store)[0].Envelope.Data, &got)
+	a, _ := got["amount"].(map[string]any)
+	if _, has := got["credit"]; has || a["amount"] != float64(7550) {
+		t.Fatalf("payload %v", got)
 	}
 }
 

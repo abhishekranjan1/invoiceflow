@@ -118,6 +118,8 @@ export interface components {
         InvoiceId: string;
         /** @example pay_01J9ZQ3V8K2M4N5P6R7S8T9W0X */
         PaymentId: string;
+        /** @example crd_01J9ZQ3V8K2M4N5P6R7S8T9W0X */
+        CreditId: string;
         /**
          * @description ISO 4217 code.
          * @example USD
@@ -166,6 +168,15 @@ export interface components {
             /** Format: date-time */
             paid_at: string;
         };
+        /** @description Money taken off the invoice because a dispute was upheld or settled. At most one per dispute; the amount is cut to the balance, so it can be less than the dispute's credit. */
+        Credit: {
+            id: components["schemas"]["CreditId"];
+            /** @example dsp_01J9ZQ3V8K2M4N5P6R7S8T9W0X */
+            dispute_id: string;
+            amount: components["schemas"]["Money"];
+            /** Format: date-time */
+            created_at: string;
+        };
         Invoice: {
             id: components["schemas"]["InvoiceId"];
             customer_id: components["schemas"]["CustomerId"];
@@ -177,7 +188,9 @@ export interface components {
             currency: components["schemas"]["Currency"];
             lines: components["schemas"]["InvoiceLine"][];
             payments: components["schemas"]["Payment"][];
+            credits: components["schemas"]["Credit"][];
             total: components["schemas"]["Money"];
+            /** @description total minus payments minus credits; never negative. */
             balance: components["schemas"]["Money"];
             /** @description Derived on every read, never stored. */
             overdue: boolean;

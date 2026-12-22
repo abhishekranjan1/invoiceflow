@@ -2,7 +2,7 @@
 #   ingress controller -> gateway, web
 #   gateway -> invoice, dispute, collections          (the gateway's three upstream URLs)
 #   collections -> invoice, dispute                   (HTTP reads; collections also uses NATS)
-#   dispute, collections, notification -> NATS        (invoice has no broker setting)
+#   invoice, dispute, collections, notification -> NATS (invoice consumes dispute.resolved to credit invoices)
 #   invoice, dispute, collections, notification (and their migrate Jobs) -> Postgres
 #   gateway, invoice, dispute, collections, notification -> OTel collector
 #   gateway -> identity provider (HTTPS), notification -> SMTP relay
@@ -168,7 +168,7 @@ metadata:
 spec:
   podSelector:
     matchExpressions:
-      - {key: app.kubernetes.io/name, operator: In, values: [dispute, collections, notification]}
+      - {key: app.kubernetes.io/name, operator: In, values: [invoice, dispute, collections, notification]}
   policyTypes: [Egress]
   egress:
     - to:

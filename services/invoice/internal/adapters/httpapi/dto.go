@@ -41,7 +41,15 @@ type PaymentResponse struct {
 	PaidAt time.Time `json:"paid_at"`
 }
 
-// InvoiceResponse is the Invoice schema; Lines and Payments are never null.
+// CreditResponse is the Credit schema.
+type CreditResponse struct {
+	ID        string    `json:"id"`
+	DisputeID string    `json:"dispute_id"`
+	Amount    Money     `json:"amount"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// InvoiceResponse is the Invoice schema; Lines, Payments and Credits are never null.
 type InvoiceResponse struct {
 	ID         string                `json:"id"`
 	CustomerID string                `json:"customer_id"`
@@ -52,6 +60,7 @@ type InvoiceResponse struct {
 	Currency   string                `json:"currency"`
 	Lines      []InvoiceLineResponse `json:"lines"`
 	Payments   []PaymentResponse     `json:"payments"`
+	Credits    []CreditResponse      `json:"credits"`
 	Total      Money                 `json:"total"`
 	Balance    Money                 `json:"balance"`
 	Overdue    bool                  `json:"overdue"`

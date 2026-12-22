@@ -179,7 +179,7 @@ Mappers are small, pure functions with table-driven tests. No reflection-based a
 
 ### 7.1 invoice-service
 
-Entities: `Customer`, `Invoice` (with `LineItem`s), `Payment`.
+Entities: `Customer`, `Invoice` (with `LineItem`s), `Payment`, `Credit`.
 
 Invoice states: `draft` → `open` → `partially_paid` → `paid`, with `void` from `draft` or `open`. *Overdue* is **derived** (`status in (open, partially_paid)` and `due_date < today`), not stored, so it can never go stale.
 
@@ -192,6 +192,8 @@ Key endpoints (all under `/v1`):
 - `GET /customers/{id}`, `GET /customers?query=`
 
 Events out: `invoice.issued`, `invoice.paid`, `invoice.voided`, `payment.recorded`.
+
+Events in: `dispute.resolved`. `settled` credits the dispute's `credit`, `upheld` credits the whole disputed `amount`, `rejected` credits nothing. A `Credit` (`crd_...`, one per dispute) lowers the balance (total - payments - credits, never negative); it is cut to the remaining balance, a zero balance makes the invoice `paid`, and a `void` or draft invoice ignores it. Delivery is idempotent through the inbox and a unique `(tenant_id, dispute_id)`.
 
 ### 7.2 dispute-service
 
@@ -368,7 +370,7 @@ All time goes through `clock.Clock`. Production uses the system clock; tests and
 
 Each table has `id`, `tenant_id`, `created_at`, `updated_at`, `version` (for optimistic locking). Selected tables:
 
-- invoice-service: `customers`, `invoices`, `invoice_lines`, `payments`, `outbox`, `idempotency_keys`
+- invoice-service: `customers`, `invoices`, `invoice_lines`, `payments`, `credits`, `processed_events`, `outbox`, `idempotency_keys`
 - dispute-service: `disputes` (unique open dispute per invoice), `dispute_notes`, `dispute_audit`, `outbox`
 - collections-service: `reminder_plans`, `reminders` (index on `status, due_at` for the runner), `processed_events`, `outbox`
 - notification-service: `deliveries`, `processed_commands`

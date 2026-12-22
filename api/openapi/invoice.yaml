@@ -293,6 +293,10 @@ components:
       type: string
       pattern: '^pay_[0-9A-Za-z]{26}$'
       examples: [pay_01J9ZQ3V8K2M4N5P6R7S8T9W0X]
+    CreditId:
+      type: string
+      pattern: '^crd_[0-9A-Za-z]{26}$'
+      examples: [crd_01J9ZQ3V8K2M4N5P6R7S8T9W0X]
     Currency:
       type: string
       pattern: '^[A-Z]{3}$'
@@ -361,10 +365,22 @@ components:
         id: { $ref: '#/components/schemas/PaymentId' }
         amount: { $ref: '#/components/schemas/Money' }
         paid_at: { type: string, format: date-time }
+    Credit:
+      type: object
+      additionalProperties: false
+      description: >-
+        Money taken off the invoice because a dispute was upheld or settled. At most one per dispute;
+        the amount is cut to the balance, so it can be less than the dispute's credit.
+      required: [id, dispute_id, amount, created_at]
+      properties:
+        id: { $ref: '#/components/schemas/CreditId' }
+        dispute_id: { type: string, examples: [dsp_01J9ZQ3V8K2M4N5P6R7S8T9W0X] }
+        amount: { $ref: '#/components/schemas/Money' }
+        created_at: { type: string, format: date-time }
     Invoice:
       type: object
       additionalProperties: false
-      required: [id, customer_id, number, status, issue_date, due_date, currency, lines, payments, total, balance, overdue, created_at]
+      required: [id, customer_id, number, status, issue_date, due_date, currency, lines, payments, credits, total, balance, overdue, created_at]
       properties:
         id: { $ref: '#/components/schemas/InvoiceId' }
         customer_id: { $ref: '#/components/schemas/CustomerId' }
@@ -379,8 +395,13 @@ components:
         payments:
           type: array
           items: { $ref: '#/components/schemas/Payment' }
+        credits:
+          type: array
+          items: { $ref: '#/components/schemas/Credit' }
         total: { $ref: '#/components/schemas/Money' }
-        balance: { $ref: '#/components/schemas/Money' }
+        balance:
+          $ref: '#/components/schemas/Money'
+          description: total minus payments minus credits; never negative.
         overdue:
           type: boolean
           description: Derived on every read, never stored.

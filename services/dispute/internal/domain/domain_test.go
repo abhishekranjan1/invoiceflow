@@ -231,7 +231,7 @@ func TestEvents(t *testing.T) {
 		t.Fatal(err)
 	}
 	if ev.EventType() != "dispute.resolved" || ev.Outcome != OutcomeSettled || ev.Credit == nil || *ev.Credit != c ||
-		ev.ResolvedBy != "usr_boss" || !ev.OccurredAt.Equal(at) || ev.DisputeID != "dsp_1" || ev.InvoiceID != "inv_1" {
+		ev.Amount != usd(125000) || ev.ResolvedBy != "usr_boss" || !ev.OccurredAt.Equal(at) || ev.DisputeID != "dsp_1" || ev.InvoiceID != "inv_1" {
 		t.Fatalf("resolved event = %+v", ev)
 	}
 	var _ Event = op
