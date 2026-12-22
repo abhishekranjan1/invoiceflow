@@ -21,6 +21,7 @@ import (
 	"github.com/abhishekranjan1/invoiceflow/pkg/platform/health"
 	"github.com/abhishekranjan1/invoiceflow/pkg/platform/idempotency"
 	"github.com/abhishekranjan1/invoiceflow/pkg/platform/migrate"
+	"github.com/abhishekranjan1/invoiceflow/pkg/platform/otelx"
 	"github.com/abhishekranjan1/invoiceflow/pkg/platform/outbox"
 	"github.com/abhishekranjan1/invoiceflow/pkg/platform/server"
 	"github.com/abhishekranjan1/invoiceflow/services/dispute/internal/adapters/events"
@@ -87,12 +88,20 @@ func run(args []string) error {
 		IDs:    app.ULIDGenerator{},
 	})
 
+	metrics := otelx.GlobalMetrics()
+	setPending, err := metrics.GaugeSetter(outbox.MetricPending)
+	if err != nil {
+		return err
+	}
+	if err := metrics.Gauge(MetricDisputesOpen, openDisputes(store, disputeCountTimeout)); err != nil {
+		return err
+	}
 	// The relay runs beside the server and is stopped and awaited on shutdown.
 	relayCtx, stopRelay := context.WithCancel(ctx)
 	var relayDone sync.WaitGroup
 	relayDone.Add(1)
 	relay := outbox.NewRelay(outboxStore, nats.New(js),
-		outbox.WithTx(txm), outbox.WithPollInterval(cfg.OutboxPollInterval))
+		outbox.WithTx(txm), outbox.WithPollInterval(cfg.OutboxPollInterval), outbox.WithGauge(setPending))
 	go func() {
 		defer relayDone.Done()
 		_ = relay.Run(relayCtx)

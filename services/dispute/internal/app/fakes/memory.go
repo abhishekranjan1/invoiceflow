@@ -122,6 +122,19 @@ func (m *Memory) List(_ context.Context, tenantID string, f ports.ListFilter) ([
 	return out, nil
 }
 
+// CountUnresolved implements ports.DisputeRepo: disputes of every tenant that are not resolved.
+func (m *Memory) CountUnresolved(context.Context) (int64, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var n int64
+	for _, d := range m.disputes {
+		if d.State != domain.StateResolved {
+			n++
+		}
+	}
+	return n, nil
+}
+
 // Save implements ports.DisputeRepo. Like the database it enforces one active dispute per invoice
 // and checks Version; on success d.Version is the new version.
 func (m *Memory) Save(_ context.Context, d *domain.Dispute) error {

@@ -324,3 +324,37 @@ func TestIntegrationListNewestFirstWithKeysetAndFilter(t *testing.T) {
 		t.Fatalf("unknown tenant sees %s", got)
 	}
 }
+
+func TestIntegrationCountUnresolved(t *testing.T) {
+	s, _ := testStore(t)
+	ctx := context.Background()
+	if n, err := s.CountUnresolved(ctx); err != nil || n != 0 {
+		t.Fatalf("empty table: n=%d err=%v", n, err)
+	}
+	// Two tenants, one open, one under review, one resolved: the gauge counts across tenants
+	// and leaves the resolved one out.
+	open := newDispute("dsp_1", "t1", "inv_1")
+	review := newDispute("dsp_2", "t2", "inv_2")
+	done := newDispute("dsp_3", "t1", "inv_3")
+	for _, d := range []*domain.Dispute{open, review, done} {
+		if err := s.Save(ctx, d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := review.StartReview("u2", t0.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Save(ctx, review); err != nil {
+		t.Fatal(err)
+	}
+	if err := done.Resolve(domain.OutcomeRejected, nil, "u2", t0.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Save(ctx, done); err != nil {
+		t.Fatal(err)
+	}
+	n, err := s.CountUnresolved(ctx)
+	if err != nil || n != 2 {
+		t.Fatalf("unresolved = %d, err=%v; want 2", n, err)
+	}
+}

@@ -37,6 +37,9 @@ type DisputeRepo interface {
 	// both descending), after the keyset when one is given. Limit is the most rows; zero or less
 	// means no limit.
 	List(ctx context.Context, tenantID string, f ListFilter) ([]*domain.Dispute, error)
+	// CountUnresolved returns how many disputes are not resolved, across all tenants. It is the
+	// only call that is not tenant-scoped: it feeds the service-level invoiceflow_disputes_open gauge.
+	CountUnresolved(ctx context.Context) (int64, error)
 }
 
 // Keyset is the position after which a list continues: rows strictly older than
