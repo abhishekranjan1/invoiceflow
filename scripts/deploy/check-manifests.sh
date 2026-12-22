@@ -13,6 +13,9 @@ SCRIPTS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 K8S="$ROOT/deploy/k8s"
 KUSTOMIZE_IMAGE="${KUSTOMIZE_IMAGE:-registry.k8s.io/kustomize/kustomize:v5.4.3}"
 KUBECONFORM_IMAGE="${KUBECONFORM_IMAGE:-ghcr.io/yannh/kubeconform:v0.6.7}"
+# These are public tool images, so pull them when missing (a fresh CI runner has neither). Set
+# TOOL_PULL=never to forbid registry access.
+TOOL_PULL="${TOOL_PULL:-missing}"
 K8S_VERSION="${K8S_VERSION:-1.31.0}"
 OVERLAYS="${OVERLAYS:-staging production}"
 
@@ -23,14 +26,14 @@ kustomize_build() {
   if command -v kustomize >/dev/null 2>&1; then
     kustomize build "$1"
   else
-    docker run --rm --pull never -u "$(id -u):$(id -g)" -v "$K8S:/k8s:ro" "$KUSTOMIZE_IMAGE" build "/k8s/${1#"$K8S"/}"
+    docker run --rm --pull "$TOOL_PULL" -u "$(id -u):$(id -g)" -v "$K8S:/k8s:ro" "$KUSTOMIZE_IMAGE" build "/k8s/${1#"$K8S"/}"
   fi
 }
 kubeconform_run() {
   if command -v kubeconform >/dev/null 2>&1; then
     kubeconform "$@"
   else
-    docker run --rm --pull never -i "$KUBECONFORM_IMAGE" "$@"
+    docker run --rm --pull "$TOOL_PULL" -i "$KUBECONFORM_IMAGE" "$@"
   fi
 }
 
