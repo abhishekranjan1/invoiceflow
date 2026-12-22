@@ -26,7 +26,7 @@ export function DisputeDetailPage() {
         <div className="lg:col-span-2 space-y-5">
           <Card testId="dispute-summary">
             <dl className="grid grid-cols-2 sm:grid-cols-3 gap-4 text-sm">
-              <div><dt className="text-ink-soft">Invoice</dt><dd><Link to={`/invoices/${d.invoice_id}`} data-testid="invoice-link">{d.invoice_id}</Link></dd></div>
+              <div><dt className="text-ink-soft">Invoice</dt><dd className="[overflow-wrap:anywhere]"><Link to={`/invoices/${d.invoice_id}`} data-testid="invoice-link">{d.invoice_id}</Link></dd></div>
               <div><dt className="text-ink-soft">Disputed amount</dt><dd data-testid="dispute-amount-value">{formatMoney(d.amount)}</dd></div>
               <div><dt className="text-ink-soft">Opened by</dt><dd>{d.opened_by}</dd></div>
               <div><dt className="text-ink-soft">Opened</dt><dd>{formatDateTime(d.created_at)}</dd></div>
