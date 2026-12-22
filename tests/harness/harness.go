@@ -183,7 +183,7 @@ func (h *Harness) Reset(ctx context.Context) error {
 	if script == "" {
 		script = filepath.Join(root, "scripts", "demo-reset.sh")
 	}
-	cmd := exec.CommandContext(ctx, "bash", script)
+	cmd := exec.CommandContext(ctx, "bash", script) // #nosec G204 G702 -- test harness; the script path comes from the test environment
 	cmd.Dir = root
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("harness: demo reset failed: %w\n%s", err, out)

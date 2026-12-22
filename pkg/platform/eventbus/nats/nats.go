@@ -137,12 +137,20 @@ type delivery struct {
 	log     *slog.Logger
 }
 
+// toUint64 converts a count that is never meant to be negative; a negative value becomes 0.
+func toUint64(n int) uint64 {
+	if n < 0 {
+		return 0
+	}
+	return uint64(n)
+}
+
 // backoffFor is the redelivery delay after delivery number n failed.
 func backoffFor(bo []time.Duration, n uint64) time.Duration {
 	if len(bo) == 0 || n == 0 {
 		return 0
 	}
-	if int(n) > len(bo) {
+	if n > toUint64(len(bo)) {
 		return bo[len(bo)-1]
 	}
 	return bo[n-1]
@@ -167,7 +175,7 @@ func (d *delivery) handle(m jetstream.Msg) {
 		if aerr := m.Ack(); aerr != nil {
 			d.log.Warn("nats ack failed", "durable", d.durable, "event_id", env.ID, "error", aerr)
 		}
-	case errors.Is(err, eventbus.ErrTerminal), delivered >= uint64(d.cfg.MaxDeliver):
+	case errors.Is(err, eventbus.ErrTerminal), delivered >= toUint64(d.cfg.MaxDeliver):
 		d.deadLetter(m, env, delivered, err)
 	default:
 		delay := backoffFor(d.cfg.BackOff, delivered)

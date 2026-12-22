@@ -3,6 +3,7 @@ package httpapi
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -30,6 +31,10 @@ type upstream struct {
 }
 
 func (u upstream) newRequest(ctx context.Context, method, owner, path, rawQuery string, body []byte) (*http.Request, error) {
+	// The host always comes from the configured base; the path must stay inside the service API.
+	if !strings.HasPrefix(path, "/v1/") || strings.Contains(path, "..") {
+		return nil, errx.NewInternal("gateway.bad_upstream_request", "The request could not be forwarded", fmt.Errorf("upstream path %q is outside /v1/", path))
+	}
 	target := strings.TrimRight(u.bases[owner], "/") + path
 	if rawQuery != "" {
 		target += "?" + rawQuery
@@ -38,7 +43,7 @@ func (u upstream) newRequest(ctx context.Context, method, owner, path, rawQuery 
 	if len(body) > 0 {
 		rd = bytes.NewReader(body)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, target, rd)
+	req, err := http.NewRequestWithContext(ctx, method, target, rd) // #nosec G704 -- host is the configured upstream base; the path is checked above
 	if err != nil {
 		return nil, errx.NewInternal("gateway.bad_upstream_request", "The request could not be forwarded", err)
 	}
@@ -80,7 +85,7 @@ func (u upstream) proxy(rt routes.Route) httpx.Handler {
 			}
 		}
 		w.WriteHeader(resp.StatusCode)
-		_, _ = w.Write(resp.Body)
+		_, _ = w.Write(resp.Body) // #nosec G705 -- relays our own services' JSON; the edge sets nosniff and a CSP
 		return nil
 	}
 }

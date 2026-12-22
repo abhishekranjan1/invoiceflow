@@ -246,3 +246,9 @@ func TestSubscribeRejectsUnknownSubject(t *testing.T) {
 		t.Fatal("empty durable accepted")
 	}
 }
+
+func TestToUint64ClampsNegativeCounts(t *testing.T) {
+	if toUint64(-3) != 0 || toUint64(0) != 0 || toUint64(5) != 5 {
+		t.Fatalf("toUint64: got %d %d %d", toUint64(-3), toUint64(0), toUint64(5))
+	}
+}

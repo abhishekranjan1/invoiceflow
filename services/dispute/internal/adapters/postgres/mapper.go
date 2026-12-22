@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 
 	"github.com/jackc/pgx/v5/pgconn"
 
@@ -19,11 +20,14 @@ const (
 // toDisputeRow maps a domain dispute to its storage row. The table keeps one currency per
 // dispute, so a credit in another currency is refused here rather than stored wrongly.
 func toDisputeRow(d *domain.Dispute) (disputeRow, error) {
+	if d.Version < 0 || d.Version > math.MaxInt32 {
+		return disputeRow{}, fmt.Errorf("dispute %s: version %d does not fit the database column", d.ID, d.Version)
+	}
 	r := disputeRow{
 		ID: d.ID, TenantID: d.TenantID, InvoiceID: d.InvoiceID, Reason: d.Reason,
 		AmountMinor: d.Amount.Amount, Currency: d.Amount.Currency, State: string(d.State),
 		Outcome: string(d.Outcome), OpenedBy: d.OpenedBy, ResolvedBy: d.ResolvedBy,
-		CreatedAt: d.CreatedAt.UTC(), UpdatedAt: d.UpdatedAt.UTC(), Version: int32(d.Version),
+		CreatedAt: d.CreatedAt.UTC(), UpdatedAt: d.UpdatedAt.UTC(), Version: int32(d.Version), // #nosec G115 -- range checked above
 	}
 	if d.Credit != nil {
 		if d.Credit.Currency != d.Amount.Currency {

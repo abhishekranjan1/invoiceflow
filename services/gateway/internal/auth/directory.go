@@ -36,7 +36,7 @@ func LoadDirectory(path, defaultTenant string) (*Directory, error) {
 	if path == "" {
 		return d, nil
 	}
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) // #nosec G304 -- the path is operator configuration, never request input
 	if err != nil {
 		return nil, fmt.Errorf("principals file: %w", err)
 	}

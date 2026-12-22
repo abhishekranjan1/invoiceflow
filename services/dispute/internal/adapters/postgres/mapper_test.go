@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"errors"
+	"math"
 	"reflect"
 	"strings"
 	"testing"
@@ -122,6 +123,16 @@ func TestEveryStatementIsTenantScoped(t *testing.T) {
 	for name, q := range map[string]string{"insert": sqlInsertDispute, "note": sqlInsertNote, "audit": sqlInsertAudit} {
 		if !strings.Contains(q, "tenant_id") || !strings.Contains(q, "$1") {
 			t.Errorf("%s does not write tenant_id", name)
+		}
+	}
+}
+
+func TestToDisputeRowRefusesAVersionThatDoesNotFitTheColumn(t *testing.T) {
+	for _, v := range []int{-1, math.MaxInt32 + 1} {
+		d := resolvedSettled()
+		d.Version = v
+		if _, err := toDisputeRow(d); err == nil {
+			t.Errorf("version %d was accepted", v)
 		}
 	}
 }
