@@ -3,7 +3,7 @@ import { requireRole, signIn } from './helpers';
 import { openInvoice } from './support';
 
 // One trace should follow a click from the browser through the gateway to the services. The web
-// image must be built with VITE_OTEL_EXPORTER_OTLP_ENDPOINT (see deploy/compose/env.example) and the
+// web container must run with WEB_OTEL_EXPORTER_OTLP_ENDPOINT (see deploy/compose/env.example) and the
 // collector must allow the web origin; the test then reads the trace back from Tempo.
 const tempo = process.env.E2E_TEMPO_URL ?? 'http://127.0.0.1:3200';
 

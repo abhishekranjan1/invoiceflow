@@ -129,21 +129,6 @@ jobs:
           owner="$(echo "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')"
           echo "ref=ghcr.io/${owner}/invoiceflow-${{ matrix.image }}" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@v3
-      - name: web build values (public, baked into the bundle)
-        if: matrix.image == 'web'
-        run: |
-          # On main the repository variables are required: an image with placeholder identity
-          # settings must never be promoted. Elsewhere the build is only a check.
-          if [ "$PUSH" = "true" ]; then
-            for v in VITE_API_BASE_URL VITE_OIDC_AUTHORITY VITE_OIDC_CLIENT_ID VITE_OIDC_REDIRECT_URI; do
-              if [ -z "${!v:-}" ]; then echo "repository variable $v is required to publish the web image"; exit 1; fi
-            done
-          fi
-        env:
-          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
-          VITE_OIDC_AUTHORITY: ${{ vars.VITE_OIDC_AUTHORITY }}
-          VITE_OIDC_CLIENT_ID: ${{ vars.VITE_OIDC_CLIENT_ID }}
-          VITE_OIDC_REDIRECT_URI: ${{ vars.VITE_OIDC_REDIRECT_URI }}
       - name: build (service)
         if: matrix.image != 'web'
         uses: docker/build-push-action@v6
@@ -161,14 +146,6 @@ jobs:
         with:
           context: .
           file: deploy/docker/Dockerfile.web
-          build-args: |
-            VITE_API_BASE_URL=${{ vars.VITE_API_BASE_URL || 'https://api.invalid' }}
-            VITE_OIDC_AUTHORITY=${{ vars.VITE_OIDC_AUTHORITY || 'https://idp.invalid' }}
-            VITE_OIDC_CLIENT_ID=${{ vars.VITE_OIDC_CLIENT_ID || 'invoiceflow-spa' }}
-            VITE_OIDC_REDIRECT_URI=${{ vars.VITE_OIDC_REDIRECT_URI || 'https://app.invalid/auth/callback' }}
-            VITE_OIDC_POST_LOGOUT_REDIRECT_URI=${{ vars.VITE_OIDC_POST_LOGOUT_REDIRECT_URI }}
-            VITE_OIDC_SCOPE=${{ vars.VITE_OIDC_SCOPE || 'openid profile email' }}
-            VITE_OTEL_EXPORTER_OTLP_ENDPOINT=${{ vars.VITE_OTEL_EXPORTER_OTLP_ENDPOINT }}
           tags: ${{ steps.name.outputs.ref }}:${{ github.sha }}
           load: true
           cache-from: type=gha,scope=web

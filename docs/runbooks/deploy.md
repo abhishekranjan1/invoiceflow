@@ -13,7 +13,7 @@ Nothing is rebuilt per environment. Manifests are `deploy/k8s` (Kustomize: `base
 |---|---|---|
 | GitHub environments `staging`, `production` | repository settings | `production`: add required reviewers (the approval gate) and, if wanted, a wait timer |
 | `KUBE_CONFIG_B64` | secret on each GitHub environment | base64 of a kubeconfig for a service account limited to the namespace; never commit one |
-| `VITE_API_BASE_URL`, `VITE_OIDC_AUTHORITY`, `VITE_OIDC_CLIENT_ID`, `VITE_OIDC_REDIRECT_URI` (and the optional `VITE_*` in `Dockerfile.web`) | repository **variables** | public values baked into the web bundle. CI refuses to publish the web image on main without them |
+| Web UI addresses | `web-config` in each overlay | `WEB_*` literals (public) the web container turns into `/config.json` at start; no repository variables and no rebuild per environment |
 | Namespace inputs | cluster | the namespace is created by the overlay; the shared services are not (see below) |
 | Secrets in the target namespace | cluster | `invoice-database`, `dispute-database`, `collections-database`, `notification-database` (key `url`), `invoiceflow-nats` (key `url`), TLS secrets `invoiceflow-web-tls`, `invoiceflow-api-tls`. Shape: `deploy/k8s/examples/secrets.example.yaml` (test-only, not applied) |
 | Image pull | cluster | if the GHCR packages are private, give the namespace's service accounts an image pull secret |
@@ -53,6 +53,6 @@ digests. This is the supported rollback ("redeploy the previous digest"). Or by 
 
 ## Known limits
 
-- The web bundle bakes the OIDC authority and client id at build time, so a web image is specific to the environment whose `VITE_*` values it was built with. CI builds with one set of repository variables; for a second identity provider you need a second build (or a runtime-config change to the web image).
+- The web image is generic: addresses come from the `WEB_*` variables at container start (`/config.json`), so one digest is promoted through every environment.
 - Images are scanned (Trivy) and an SBOM is stored per image; they are **not** signed yet.
 - The notification service speaks plain SMTP without authentication or TLS: point it at an in-cluster relay, not the internet.

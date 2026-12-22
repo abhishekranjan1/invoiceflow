@@ -45,6 +45,7 @@ for (const size of sizes) {
 
 test('the sign-in page is usable by keyboard alone', async ({ page }) => {
   await page.goto('/');
+  await expect(page.getByTestId('sign-in-button')).toBeVisible();
   await page.keyboard.press('Tab');
   await expect(page.getByTestId('sign-in-button')).toBeFocused();
   const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();

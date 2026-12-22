@@ -14,7 +14,7 @@ npm run screens                 # screenshots of the mock app into docs/screens 
 ```
 
 - **Auth:** OIDC authorization code flow with PKCE (`oidc-client-ts`). The user (and so the access token) is held in an in-memory store, never in localStorage; only the short-lived PKCE state uses `sessionStorage` because it must survive the redirect. After a reload, a session-storage flag (no token) makes the app re-authenticate by redirect. A 401 starts sign-in again.
-- **Build-time configuration:** every `VITE_*` value is baked into the bundle (see `.env.example` and `deploy/docker/Dockerfile.web`), so none may be a secret.
+- **Configuration:** the web container writes `/config.json` at start from its `WEB_*` variables and the app loads it before starting (`src/env.ts`), so one image serves every environment. `VITE_*` (see `.env.example`) is used only by `npm run dev` and the tests. Everything is public, so none may be a secret.
 - **Mutations** send `Idempotency-Key` (one UUID per attempt) and `If-Match` (the ETag of the dispute being changed).
-- **Telemetry:** a span per user action and per API call, `traceparent` on every request; exported over OTLP/HTTP only when `VITE_OTEL_EXPORTER_OTLP_ENDPOINT` is set.
+- **Telemetry:** a span per user action and per API call, `traceparent` on every request; exported over OTLP/HTTP only when `WEB_OTEL_EXPORTER_OTLP_ENDPOINT` (or `VITE_` in dev) is set.
 - **Tests:** Vitest + Testing Library + MSW (`src/mocks` is also what `dev:mock` serves); Playwright e2e lives in `../tests/e2e` and runs against the live stack.

@@ -1,26 +1,25 @@
 # The web UI, served by nginx on 127.0.0.1:3030. Add it to the stack with:
 #   docker compose -f docker-compose.yml -f docker-compose.web.yml up -d web
 #
-# The VITE_* values are BUILD arguments: Vite bakes them into the JavaScript bundle when the image
-# is built, so changing one needs `docker compose ... build web` (a restart is not enough). They are
-# public by nature; never put a secret in one. Set them in deploy/compose/.env (see web/.env.example
-# for what each means). WEB_CONNECT_ORIGINS is the only run-time value: the origins (scheme, host and
-# port, no path) the Content-Security-Policy lets the page call, normally the gateway and Dex.
+# The image holds no addresses: the container renders /config.json from the WEB_* variables below at
+# start, so changing one needs only `docker compose ... up -d web` (no rebuild). They are public by
+# nature; never put a secret in one. Set them in deploy/compose/.env (see env.example).
+# WEB_CONNECT_ORIGINS: the origins (scheme, host and port, no path) the Content-Security-Policy lets
+# the page call, normally the gateway, Dex and the telemetry collector.
 services:
   web:
     build:
       context: ../..
       dockerfile: deploy/docker/Dockerfile.web
-      args:
-        VITE_API_BASE_URL: ${VITE_API_BASE_URL:?set VITE_API_BASE_URL in deploy/compose/.env}
-        VITE_OIDC_AUTHORITY: ${VITE_OIDC_AUTHORITY:?set VITE_OIDC_AUTHORITY in deploy/compose/.env}
-        VITE_OIDC_CLIENT_ID: ${VITE_OIDC_CLIENT_ID:?set VITE_OIDC_CLIENT_ID in deploy/compose/.env}
-        VITE_OIDC_REDIRECT_URI: ${VITE_OIDC_REDIRECT_URI:?set VITE_OIDC_REDIRECT_URI in deploy/compose/.env}
-        VITE_OIDC_POST_LOGOUT_REDIRECT_URI: ${VITE_OIDC_POST_LOGOUT_REDIRECT_URI:-}
-        VITE_OIDC_SCOPE: ${VITE_OIDC_SCOPE:-openid profile email}
-        VITE_OTEL_EXPORTER_OTLP_ENDPOINT: ${VITE_OTEL_EXPORTER_OTLP_ENDPOINT:-}
     image: invoiceflow-web:local
     environment:
+      WEB_API_BASE_URL: ${WEB_API_BASE_URL:?set WEB_API_BASE_URL in deploy/compose/.env}
+      WEB_OIDC_AUTHORITY: ${WEB_OIDC_AUTHORITY:?set WEB_OIDC_AUTHORITY in deploy/compose/.env}
+      WEB_OIDC_CLIENT_ID: ${WEB_OIDC_CLIENT_ID:?set WEB_OIDC_CLIENT_ID in deploy/compose/.env}
+      WEB_OIDC_REDIRECT_URI: ${WEB_OIDC_REDIRECT_URI:?set WEB_OIDC_REDIRECT_URI in deploy/compose/.env}
+      WEB_OIDC_POST_LOGOUT_REDIRECT_URI: ${WEB_OIDC_POST_LOGOUT_REDIRECT_URI:-}
+      WEB_OIDC_SCOPE: ${WEB_OIDC_SCOPE:-openid profile email}
+      WEB_OTEL_EXPORTER_OTLP_ENDPOINT: ${WEB_OTEL_EXPORTER_OTLP_ENDPOINT:-}
       CSP_CONNECT_SRC: "'self' ${WEB_CONNECT_ORIGINS:?set WEB_CONNECT_ORIGINS in deploy/compose/.env (gateway and Dex origins)}"
     ports:
       - "127.0.0.1:${INVOICEFLOW_WEB_PORT:-3030}:8080"

@@ -1,10 +1,11 @@
 # The web UI image. Build from the repository root:
-#   docker build -f deploy/docker/Dockerfile.web \
-#     --build-arg VITE_API_BASE_URL=... --build-arg VITE_OIDC_AUTHORITY=... \
-#     --build-arg VITE_OIDC_CLIENT_ID=... --build-arg VITE_OIDC_REDIRECT_URI=... -t invoiceflow-web .
+#   docker build -f deploy/docker/Dockerfile.web -t invoiceflow-web .
 #
-# The VITE_* build arguments are baked into the JavaScript bundle at build time (a static SPA has
-# no runtime configuration), so they must never hold secrets. Changing one means rebuilding.
+# The image holds no environment-specific values. At start the container renders /config.json from
+# these variables (all public, never secrets), and the SPA reads it before it starts:
+#   WEB_OIDC_AUTHORITY, WEB_OIDC_CLIENT_ID, WEB_OIDC_REDIRECT_URI   required
+#   WEB_API_BASE_URL, WEB_OIDC_POST_LOGOUT_REDIRECT_URI, WEB_OIDC_SCOPE, WEB_OTEL_EXPORTER_OTLP_ENDPOINT   optional
+#   CSP_CONNECT_SRC   origins the page may call (the Content-Security-Policy connect-src)
 ARG NODE_VERSION=22
 ARG NGINX_VERSION=1.27
 
@@ -13,21 +14,17 @@ WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci
 COPY web/ ./
-ARG VITE_API_BASE_URL
-ARG VITE_OIDC_AUTHORITY
-ARG VITE_OIDC_CLIENT_ID
-ARG VITE_OIDC_REDIRECT_URI
-ARG VITE_OIDC_POST_LOGOUT_REDIRECT_URI
-ARG VITE_OIDC_SCOPE
-ARG VITE_OTEL_EXPORTER_OTLP_ENDPOINT
-RUN test -n "${VITE_OIDC_AUTHORITY}" && test -n "${VITE_OIDC_CLIENT_ID}" && test -n "${VITE_OIDC_REDIRECT_URI}" \
-    || (echo "VITE_OIDC_AUTHORITY, VITE_OIDC_CLIENT_ID and VITE_OIDC_REDIRECT_URI build arguments are required" && exit 1)
 RUN npm run build
 
 FROM nginxinc/nginx-unprivileged:${NGINX_VERSION}-alpine
 # Origins the browser may call, for the Content-Security-Policy connect-src (set at run time).
 ENV CSP_CONNECT_SRC="'self'"
+# Optional settings default to empty so the template always renders; the required ones are checked
+# at start by require-config.sh.
+ENV WEB_API_BASE_URL="" WEB_OIDC_AUTHORITY="" WEB_OIDC_CLIENT_ID="" WEB_OIDC_REDIRECT_URI="" \
+    WEB_OIDC_POST_LOGOUT_REDIRECT_URI="" WEB_OIDC_SCOPE="openid profile email" WEB_OTEL_EXPORTER_OTLP_ENDPOINT=""
 # The image's entrypoint renders templates/*.template into conf.d at start (as the non-root user).
+COPY --chmod=755 deploy/docker/require-config.sh /docker-entrypoint.d/05-require-config.sh
 COPY deploy/docker/nginx.conf /etc/nginx/templates/default.conf.template
 COPY --from=build /src/web/dist /usr/share/nginx/html
 USER 101

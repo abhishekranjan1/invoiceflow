@@ -2,12 +2,13 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './index.css';
 import { App } from './App';
-import { env } from './env';
+import { env, loadRuntimeConfig } from './env';
 import { createOidcClient } from './auth/client';
 import { createMockClient } from './auth/mockClient';
 import { initTelemetry } from './telemetry/telemetry';
 
 async function start() {
+  await loadRuntimeConfig();
   initTelemetry(env.otlpEndpoint);
   let authClient;
   if (env.mock) {

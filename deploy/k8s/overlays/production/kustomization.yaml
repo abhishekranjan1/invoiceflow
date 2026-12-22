@@ -64,6 +64,12 @@ configMapGenerator:
     literals:
       # Origins the browser may call: the gateway and the OIDC provider.
       - CSP_CONNECT_SRC='self' https://api.invoiceflow.example https://idp.invoiceflow.example
+      # Public values the container writes to /config.json for the UI (no secrets).
+      - WEB_API_BASE_URL=https://api.invoiceflow.example
+      - WEB_OIDC_AUTHORITY=https://idp.invoiceflow.example
+      - WEB_OIDC_CLIENT_ID=invoiceflow-spa
+      - WEB_OIDC_REDIRECT_URI=https://app.invoiceflow.example/auth/callback
+      - WEB_OIDC_POST_LOGOUT_REDIRECT_URI=https://app.invoiceflow.example/
 
 patches:
   - path: ingress.yaml
