@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Demo check for epic E3 (reminders as they are today): reset, run reminders as admin, find the two
-# reminders in the mail catcher, and see that the feature scenario fails.
+# Demo check for epic E3 (reminders as they are today): reset, run reminders as admin, find the one
+# reminder (the disputed invoice is held back) in the mail catcher, and see that the feature scenario passes.
 # Needs bash, curl, grep, sed and make.
 #
 # Settings (environment, defaults in brackets):
@@ -40,6 +40,9 @@ call() {
 # Step 1: reset the data.
 (cd "$root" && make demo-reset) >"$tmp/reset" 2>&1 || fail "make demo-reset failed: $(tail -n 1 "$tmp/reset")"
 ok "demo data reset"
+call DELETE "$MAILPIT_URL/api/v1/messages"
+[ "$HTTP_CODE" = 200 ] || fail "clearing the mail catcher answered $HTTP_CODE, want 200"
+ok "mail catcher cleared"
 
 # Step 2: put the clock inside business hours (12:00 UTC today) and start a reminder run.
 now="$(date -u +%Y-%m-%dT12:00:00Z)"
@@ -50,7 +53,7 @@ call POST "$COLLECTIONS_URL/v1/admin/reminder-runs"
 case "$HTTP_CODE" in 200|201|202) ;; *) fail "reminder run answered $HTTP_CODE, want 200" ;; esac
 ok "reminder run started"
 
-# Step 3: wait for the mails, then there must be exactly two.
+# Step 3: wait for the mail, then there must be exactly one, for INV-1041 (INV-1042 is disputed).
 deadline=$((SECONDS + MAIL_WAIT_SECONDS))
 while :; do
   call GET "$MAILPIT_URL/api/v1/messages"
@@ -58,21 +61,23 @@ while :; do
   subjects="$(printf '%s' "$BODY" | grep -o '"Subject":"[^"]*"' || true)"
   count=0
   [ -z "$subjects" ] || count="$(printf '%s\n' "$subjects" | wc -l)"
-  [ "$count" -ge 2 ] && break
+  [ "$count" -ge 1 ] && break
   [ "$SECONDS" -lt "$deadline" ] || break
   sleep "$MAIL_POLL_SECONDS"
 done
-[ "$count" -eq 2 ] || fail "the mail catcher holds $count reminders, want exactly 2"
-for number in INV-1041 INV-1042; do
-  printf '%s\n' "$subjects" | grep -q "$number" || fail "no reminder has a subject naming $number"
-  ok "a reminder names $number"
-done
+# Give a wrongly sent second mail time to show up before counting.
+sleep "$MAIL_POLL_SECONDS"
+call GET "$MAILPIT_URL/api/v1/messages"
+subjects="$(printf '%s' "$BODY" | grep -o '"Subject":"[^"]*"' || true)"
+count=0
+[ -z "$subjects" ] || count="$(printf '%s\n' "$subjects" | wc -l)"
+if printf '%s\n' "$subjects" | grep -q "INV-1042"; then fail "disputed invoice INV-1042 was reminded"; fi
+[ "$count" -eq 1 ] || fail "the mail catcher holds $count reminders, want exactly 1"
+printf '%s\n' "$subjects" | grep -q "INV-1041" || fail "no reminder has a subject naming INV-1041"
+ok "a reminder names INV-1041"
+ok "no reminder names the disputed INV-1042"
 
-# Step 4: the feature scenario must fail, for the stated reason.
-if (cd "$root" && make test-feature) >"$tmp/feature" 2>&1; then
-  fail "make test-feature passed, but it must fail"
-fi
-grep -q 'disputed invoice INV-1042 was reminded' "$tmp/feature" \
-  || fail "make test-feature failed, but not with 'disputed invoice INV-1042 was reminded'"
-ok "make test-feature fails with: disputed invoice INV-1042 was reminded"
+# Step 4: the feature scenario must pass.
+(cd "$root" && make test-feature) >"$tmp/feature" 2>&1 || fail "make test-feature failed: $(tail -n 3 "$tmp/feature" | tr '\n' ' ')"
+ok "make test-feature passes (the dispute pause works end to end)"
 echo "PASS: demo-check-e3"

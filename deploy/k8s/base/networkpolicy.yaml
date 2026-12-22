@@ -1,12 +1,12 @@
 # Default deny, then exactly the edges the code needs (see docs/DESIGN.md section 3):
 #   ingress controller -> gateway, web
 #   gateway -> invoice, dispute, collections          (the gateway's three upstream URLs)
-#   collections -> invoice                            (HTTP read; collections also uses NATS)
+#   collections -> invoice, dispute                   (HTTP reads; collections also uses NATS)
 #   dispute, collections, notification -> NATS        (invoice has no broker setting)
 #   invoice, dispute, collections, notification (and their migrate Jobs) -> Postgres
 #   gateway, invoice, dispute, collections, notification -> OTel collector
 #   gateway -> identity provider (HTTPS), notification -> SMTP relay
-# There is NO collections -> dispute edge: the baseline has no such call. Namespaces of the shared
+# collections -> dispute exists because of the DisputePolicy (dispute-status read). Namespaces of the shared
 # inputs (ingress-nginx, nats, postgres, observability, mail) are the defaults; patch them per overlay.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -114,7 +114,7 @@ spec:
     - from:
         - podSelector:
             matchExpressions:
-              - {key: app.kubernetes.io/name, operator: In, values: [gateway]}
+              - {key: app.kubernetes.io/name, operator: In, values: [gateway, collections]}
       ports:
         - {protocol: TCP, port: 8080}
 ---
@@ -141,7 +141,7 @@ spec:
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: allow-collections-to-invoice
+  name: allow-collections-to-services
   labels:
     app.kubernetes.io/part-of: invoiceflow
     app.kubernetes.io/component: network-policy
@@ -154,7 +154,7 @@ spec:
     - to:
         - podSelector:
             matchExpressions:
-              - {key: app.kubernetes.io/name, operator: In, values: [invoice]}
+              - {key: app.kubernetes.io/name, operator: In, values: [invoice, dispute]}
       ports:
         - {protocol: TCP, port: 8080}
 ---

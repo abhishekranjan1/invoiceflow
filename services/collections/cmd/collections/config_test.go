@@ -24,10 +24,11 @@ func setBase(t *testing.T) {
 	t.Setenv("COLLECTIONS_DATABASE_URL", "postgres://u:p@h/collections")
 	t.Setenv("COLLECTIONS_NATS_URL", "nats://n:4222")
 	t.Setenv("COLLECTIONS_INVOICE_URL", "http://invoice:8080")
+	t.Setenv("COLLECTIONS_DISPUTE_URL", "http://dispute:8080")
 }
 
 func TestLoadConfigRequiresURLs(t *testing.T) {
-	for _, name := range []string{"COLLECTIONS_DATABASE_URL", "COLLECTIONS_NATS_URL", "COLLECTIONS_INVOICE_URL"} {
+	for _, name := range []string{"COLLECTIONS_DATABASE_URL", "COLLECTIONS_NATS_URL", "COLLECTIONS_INVOICE_URL", "COLLECTIONS_DISPUTE_URL"} {
 		setBase(t)
 		t.Setenv(name, "")
 		if _, err := LoadConfig(); err == nil || !strings.Contains(err.Error(), name) {
@@ -172,7 +173,7 @@ func TestComposeFile(t *testing.T) {
 		t.Fatalf("build %+v", col.Build)
 	}
 	e := col.Environment
-	if e["COLLECTIONS_INVOICE_URL"] != "http://invoice:8080" || e["COLLECTIONS_CLOCK_MODE"] != "settable" ||
+	if e["COLLECTIONS_INVOICE_URL"] != "http://invoice:8080" || e["COLLECTIONS_DISPUTE_URL"] != "http://dispute:8080" || e["COLLECTIONS_CLOCK_MODE"] != "settable" ||
 		e["TRUST_PRINCIPAL_HEADERS"] != "true" || e["SERVICE_ADDR"] != ":8080" ||
 		!strings.HasPrefix(e["COLLECTIONS_NATS_URL"], "nats://nats:4222") {
 		t.Fatalf("env %+v", e)

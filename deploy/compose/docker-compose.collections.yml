@@ -30,6 +30,7 @@ services:
       <<: *collections-db
       COLLECTIONS_NATS_URL: nats://nats:4222
       COLLECTIONS_INVOICE_URL: http://invoice:8080
+      COLLECTIONS_DISPUTE_URL: http://dispute:8080
       COLLECTIONS_LADDER_DAYS: "1,7,14"
       COLLECTIONS_RUN_INTERVAL: 1m
       COLLECTIONS_HOURS_START: "9"

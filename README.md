@@ -49,19 +49,13 @@ make demo-check                                      # runs the three scripted d
 `make demo-reset` puts the data back to the starting point (two overdue invoices, one disputed).
 `make down` stops everything.
 
-## The baseline has one deliberate gap
+## The dispute pause
 
-Collections reminds the customer about **both** overdue invoices, including the disputed one
-(INV-1042). The scenario that describes the finished behaviour fails on purpose:
-
-```
-make test-baseline   # passes: documents today's behaviour
-make test-feature    # fails: "disputed invoice INV-1042 was reminded"
-```
-
-The fix is one new policy in `services/collections/internal/policy`, added in one place
-(`buildChain` in `services/collections/cmd/collections/main.go`); see
-`services/collections/README.md`.
+Collections holds back reminders for an invoice with an open or under-review dispute (reason
+`invoice_disputed`) and chases it again once the dispute is resolved and a balance remains. The
+scenario `make test-feature` proves it end to end. The change is one policy file
+(`services/collections/internal/policy/dispute.go`), one line in `buildChain`, a dispute lookup
+client, and the matching network edge; see `services/collections/README.md`.
 
 ## Tests
 

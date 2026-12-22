@@ -3,7 +3,7 @@
 #   1. kustomize build for each overlay
 #   2. kubeconform -strict over the output (Kubernetes core schemas; the manifests use no CRDs)
 #   3. scripts/deploy/check_manifests.py: resources, probes, non-root, read-only rootfs, no latest tags,
-#      no Secret data, and no collections -> dispute NetworkPolicy edge.
+#      no Secret data, and exactly the collections -> dispute NetworkPolicy edge (both halves) and no dispute -> collections edge.
 # Usage: scripts/deploy/check-manifests.sh [repo-root]   (default: the repository this script is in)
 # Tools: uses kustomize/kubeconform from PATH, else runs their container images (public images only).
 set -euo pipefail

@@ -1,5 +1,8 @@
-//go:build integration && feature_dispute_pause
+//go:build integration
 
+// Package scenarios holds the cross-service scenario tests. They run against the Compose stack
+// (make up) and are started by a person or by make test-integration; they cannot run inside a
+// Dev block.
 package scenarios
 
 import (
@@ -10,10 +13,8 @@ import (
 	"github.com/abhishekranjan1/invoiceflow/tests/harness"
 )
 
-// These tests describe the finished behaviour: an invoice with an active dispute is not
-// reminded, and reminders resume after resolution only while a balance remains. They fail on
-// the baseline ON PURPOSE (INV-1042 is reminded today) and pass once the dispute pause is built.
-// They run only with: -tags 'integration feature_dispute_pause'.
+// These tests describe the dispute pause: an invoice with an active dispute is not reminded,
+// and reminders resume after resolution only while a balance remains.
 
 const featureRecipient = "billing@atlas-supply.example"
 

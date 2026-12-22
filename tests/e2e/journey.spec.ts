@@ -4,8 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import { requireRole, signIn } from './helpers';
 
-// The demo story as a person sees it, on the live stack: the baseline (reminders go to a disputed
-// invoice too), then the dispute workflow, then role limits. Steps share state, so they run in
+// The demo story as a person sees it, on the live stack: reminders with the dispute pause in place
+// (the disputed invoice is held back), then the dispute workflow, then role limits. Steps share state, so they run in
 // order. Settings come from the environment, none are fixed here.
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '../..');
@@ -44,21 +44,26 @@ test('1 admin finds the two overdue invoices and sees the dispute on INV-1042', 
   await page.screenshot({ path: `${shots}/02-disputed-invoice.png`, fullPage: true });
 });
 
-test('2 admin runs reminders: the baseline reminds BOTH invoices, disputed one included', async ({ page, request }) => {
+test('2 admin runs reminders: only INV-1041 is mailed, the disputed INV-1042 is held back', async ({ page, request }) => {
   requireRole('admin');
   await signIn(page, 'admin');
   await page.getByRole('link', { name: 'Collections' }).click();
   await page.getByTestId('run-now').click();
   await expect(page.getByTestId('run-result')).toContainText('Planned');
-  await expect.poll(async () => {
+  const subjects = async () => {
     const body = await (await request.get(`${mailpit}/api/v1/messages`)).json();
-    return (body.messages ?? []).map((m: { Subject: string }) => m.Subject).join('|');
-  }, { timeout: 30_000 }).toMatch(/INV-1041[\s\S]*INV-1042|INV-1042[\s\S]*INV-1041/);
+    return (body.messages ?? []).map((m: { Subject: string }) => m.Subject);
+  };
+  await expect.poll(async () => (await subjects()).join('|'), { timeout: 30_000 }).toContain('INV-1041');
+  // Give a wrongly sent second reminder time to arrive before asserting its absence.
+  await page.waitForTimeout(3000);
+  expect((await subjects()).join('|')).not.toContain('INV-1042');
   // The token lives in memory only, so a reload would sign out: move around inside the app instead.
   await page.getByRole('link', { name: 'Invoices' }).click();
-  await page.getByRole('link', { name: 'Collections' }).click();
-  await expect(page.getByTestId('reminder-row').first()).toBeVisible();
-  await page.screenshot({ path: `${shots}/03-reminders-baseline.png`, fullPage: true });
+  await page.getByTestId('filter-overdue').check();
+  await page.getByTestId('invoice-row').filter({ hasText: 'INV-1042' }).getByRole('link', { name: 'INV-1042' }).click();
+  await expect(page.getByTestId('reminder-timeline')).toContainText(/disputed/i);
+  await page.screenshot({ path: `${shots}/03-reminders-paused.png`, fullPage: true });
 });
 
 test('3 finance works the dispute: note, review, resolve; invoice shows it resolved', async ({ page }) => {

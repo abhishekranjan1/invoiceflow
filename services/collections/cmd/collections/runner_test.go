@@ -146,8 +146,8 @@ func TestRunnerIgnoresTheServiceClock(t *testing.T) {
 	}
 }
 
-func TestBuildChainHasTheTwoBaselinePolicies(t *testing.T) {
-	if buildChain(clock.System{}, nil, mustHours(t)) == nil {
+func TestBuildChainIsAssembled(t *testing.T) {
+	if buildChain(clock.System{}, nil, nil, time.Hour, mustHours(t)) == nil {
 		t.Fatal("no chain")
 	}
 }

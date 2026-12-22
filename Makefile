@@ -18,7 +18,7 @@ COMPOSE_ARGS := $(foreach f,$(COMPOSE_FILES),-f $(f))
 ENV_FILE := $(if $(wildcard $(COMPOSE_DIR)/.env),$(COMPOSE_DIR)/.env,$(COMPOSE_DIR)/env.example)
 COMPOSE := docker compose --project-name invoiceflow --env-file $(ENV_FILE) $(COMPOSE_ARGS)
 
-.PHONY: gateway-check up down test lint seed test-integration test-feature test-baseline demo-reset demo-check events-tail docker-test
+.PHONY: gateway-check up down test lint seed test-integration test-feature demo-reset demo-check events-tail docker-test
 
 # The gateway's own tests (never ./..., which would touch other services).
 gateway-check:
@@ -48,12 +48,8 @@ test-integration:
 # The scenarios reset the demo data through docker, which the Go container does not have, so the
 # test program is compiled with the container's Go and run here on the host.
 test-feature:
-	$(GO) test -c -tags 'integration feature_dispute_pause' -o bin/scenarios.test ./tests/scenarios
+	$(GO) test -c -tags integration -o bin/scenarios.test ./tests/scenarios
 	cd tests/scenarios && ../../bin/scenarios.test -test.v -test.count=1
-
-test-baseline:
-	$(GO) test -c -tags integration -o bin/scenarios-baseline.test ./tests/scenarios
-	cd tests/scenarios && ../../bin/scenarios-baseline.test -test.v -test.count=1 -test.run TestBaseline
 
 demo-reset:
 	bash scripts/demo-reset.sh

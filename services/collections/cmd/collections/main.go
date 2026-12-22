@@ -21,6 +21,7 @@ import (
 	"github.com/abhishekranjan1/invoiceflow/pkg/platform/migrate"
 	"github.com/abhishekranjan1/invoiceflow/pkg/platform/outbox"
 	"github.com/abhishekranjan1/invoiceflow/pkg/platform/server"
+	"github.com/abhishekranjan1/invoiceflow/services/collections/internal/adapters/clients/dispute"
 	"github.com/abhishekranjan1/invoiceflow/services/collections/internal/adapters/clients/invoice"
 	"github.com/abhishekranjan1/invoiceflow/services/collections/internal/adapters/events"
 	"github.com/abhishekranjan1/invoiceflow/services/collections/internal/adapters/httpapi"
@@ -44,9 +45,10 @@ func main() {
 
 // buildChain is the one place the policy chain is assembled: a new policy is added here and
 // nowhere else.
-func buildChain(clk policy.Clock, invoices policy.InvoiceLookup, hours policy.BusinessHours) *policy.Chain {
+func buildChain(clk policy.Clock, invoices policy.InvoiceLookup, disputes policy.DisputeLookup, recheck time.Duration, hours policy.BusinessHours) *policy.Chain {
 	return policy.NewChain(
 		policy.NewInvoiceStillOwedPolicy(invoices),
+		policy.NewDisputePolicy(disputes, clk, recheck),
 		policy.NewBusinessHoursPolicy(clk, hours),
 	)
 }
@@ -89,11 +91,12 @@ func run(args []string) error {
 	}
 
 	invoices := invoice.New(invoice.Config{BaseURL: cfg.InvoiceURL, UserID: cfg.PrincipalUser, TenantID: events.DefaultTenant})
+	disputes := dispute.New(dispute.Config{BaseURL: cfg.DisputeURL, UserID: cfg.PrincipalUser, TenantID: events.DefaultTenant})
 	repo := postgres.NewRepo(pool, txm)
 	uow := postgres.NewUnitOfWork(txm, repo, events.NewRecorderFactory(clk))
 	svc, err := app.New(app.Deps{
 		Plans: repo, UoW: uow, Invoices: invoices,
-		Policy: buildChain(clk, invoices, hours),
+		Policy: buildChain(clk, invoices, disputes, cfg.DisputeRecheck, hours),
 		Clock:  clk, Logger: slog.Default(),
 	}, app.Options{Ladder: ladder})
 	if err != nil {

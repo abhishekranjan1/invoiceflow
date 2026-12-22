@@ -47,6 +47,7 @@ policy, so it does not change when a policy is added.
 ```go
 chain := policy.NewChain(
     NewInvoiceStillOwedPolicy(lookup),
+    NewDisputePolicy(disputes, clock, recheck),
     NewBusinessHoursPolicy(clock, hours),
     // new policies go here, one line each
 ).ObserveErrors(logAndCount)

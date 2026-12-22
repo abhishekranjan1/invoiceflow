@@ -2,7 +2,7 @@
 # Runs every integration-tagged test package against the running Compose stack (make up first).
 # Each package gets its own scratch database, because every service's migrations share one
 # schema_migrations table: migrating two services into one database would skip the second.
-# The scenario tests under tests/scenarios are separate (make test-baseline, make test-feature).
+# The scenario tests under tests/scenarios are separate (make test-feature).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

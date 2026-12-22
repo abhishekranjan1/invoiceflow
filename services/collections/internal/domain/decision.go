@@ -6,6 +6,7 @@ import "time"
 // reminder, shown by the API and used as a metric label.
 const (
 	ReasonInvoiceSettled       = "invoice_settled"
+	ReasonInvoiceDisputed      = "invoice_disputed"
 	ReasonOutsideBusinessHours = "outside_business_hours"
 	ReasonPolicyError          = "policy_error"
 	// ReasonSuperseded marks a lower step that was due in the same run as a higher step of its

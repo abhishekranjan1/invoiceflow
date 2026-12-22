@@ -26,18 +26,20 @@ type DatabaseConfig struct {
 // Config holds the collections service's own settings. The shared ones (address, log level,
 // telemetry, TRUST_PRINCIPAL_HEADERS) come from server.LoadSettings.
 type Config struct {
-	DatabaseURL   string        `env:"COLLECTIONS_DATABASE_URL" required:"true" secret:"true"`
-	DBMaxConns    int           `env:"COLLECTIONS_DB_MAX_CONNS" default:"10"`
-	NATSURL       string        `env:"COLLECTIONS_NATS_URL" required:"true"`
-	InvoiceURL    string        `env:"COLLECTIONS_INVOICE_URL" required:"true"`
-	LadderDays    []string      `env:"COLLECTIONS_LADDER_DAYS" default:"1,7,14"`
-	RunInterval   time.Duration `env:"COLLECTIONS_RUN_INTERVAL" default:"1m"`
-	HoursStart    int           `env:"COLLECTIONS_HOURS_START" default:"9"`
-	HoursEnd      int           `env:"COLLECTIONS_HOURS_END" default:"17"`
-	HoursTZ       string        `env:"COLLECTIONS_HOURS_TZ" default:"UTC"`
-	HoursDays     []string      `env:"COLLECTIONS_HOURS_DAYS" default:"mon,tue,wed,thu,fri"`
-	ClockMode     string        `env:"COLLECTIONS_CLOCK_MODE" default:"system"`
-	PrincipalUser string        `env:"COLLECTIONS_PRINCIPAL_USER" default:"collections-service"`
+	DatabaseURL    string        `env:"COLLECTIONS_DATABASE_URL" required:"true" secret:"true"`
+	DBMaxConns     int           `env:"COLLECTIONS_DB_MAX_CONNS" default:"10"`
+	NATSURL        string        `env:"COLLECTIONS_NATS_URL" required:"true"`
+	InvoiceURL     string        `env:"COLLECTIONS_INVOICE_URL" required:"true"`
+	DisputeURL     string        `env:"COLLECTIONS_DISPUTE_URL" required:"true"`
+	DisputeRecheck time.Duration `env:"COLLECTIONS_DISPUTE_RECHECK" default:"1h"`
+	LadderDays     []string      `env:"COLLECTIONS_LADDER_DAYS" default:"1,7,14"`
+	RunInterval    time.Duration `env:"COLLECTIONS_RUN_INTERVAL" default:"1m"`
+	HoursStart     int           `env:"COLLECTIONS_HOURS_START" default:"9"`
+	HoursEnd       int           `env:"COLLECTIONS_HOURS_END" default:"17"`
+	HoursTZ        string        `env:"COLLECTIONS_HOURS_TZ" default:"UTC"`
+	HoursDays      []string      `env:"COLLECTIONS_HOURS_DAYS" default:"mon,tue,wed,thu,fri"`
+	ClockMode      string        `env:"COLLECTIONS_CLOCK_MODE" default:"system"`
+	PrincipalUser  string        `env:"COLLECTIONS_PRINCIPAL_USER" default:"collections-service"`
 }
 
 // LoadConfig reads Config from the environment and checks it; every problem of the first kind

@@ -108,22 +108,32 @@ def check_netpol(where, objs):
         for p in pols
     ):
         fail(where, "no default-deny NetworkPolicy (empty podSelector, Ingress+Egress, no rules)")
+    egress_edge = ingress_edge = False
     for p in pols:
         n = p["metadata"]["name"]
         spec = p["spec"]
         subj = spec.get("podSelector") or {}
-        # collections -> dispute, as an egress rule of a policy that selects collections
+        # collections -> dispute (the DisputePolicy's dispute-status read) needs BOTH halves.
         if matches(subj, lab("collections")):
             for rule in spec.get("egress") or []:
                 for peer in rule.get("to") or []:
                     if "podSelector" in peer and "namespaceSelector" not in peer and matches(peer["podSelector"], lab("dispute")):
-                        fail(f"{where} NetworkPolicy {n}", "allows egress collections -> dispute")
-        # collections -> dispute, as an ingress rule of a policy that selects dispute
+                        egress_edge = True
         if matches(subj, lab("dispute")):
             for rule in spec.get("ingress") or []:
                 for peer in rule.get("from") or []:
                     if "podSelector" in peer and "namespaceSelector" not in peer and matches(peer["podSelector"], lab("collections")):
-                        fail(f"{where} NetworkPolicy {n}", "allows ingress dispute <- collections")
+                        ingress_edge = True
+        # The reverse direction must never open: dispute does not call collections.
+        if matches(subj, lab("dispute")):
+            for rule in spec.get("egress") or []:
+                for peer in rule.get("to") or []:
+                    if "podSelector" in peer and "namespaceSelector" not in peer and matches(peer["podSelector"], lab("collections")):
+                        fail(f"{where} NetworkPolicy {n}", "allows egress dispute -> collections")
+    if not egress_edge:
+        fail(where, "no NetworkPolicy egress collections -> dispute (the DisputePolicy needs it)")
+    if not ingress_edge:
+        fail(where, "no NetworkPolicy ingress dispute <- collections (the DisputePolicy needs it)")
 
 
 def check_built(path):
