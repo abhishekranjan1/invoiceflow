@@ -31,6 +31,27 @@ type PlanRepo interface {
 	ListForInvoice(ctx context.Context, invoiceID string) ([]domain.Reminder, error)
 	// ListPlans returns plans, in creation order; an empty status means all.
 	ListPlans(ctx context.Context, status domain.PlanStatus) ([]domain.Plan, error)
+	// ListReminders returns reminders across invoices, latest due first (due_at, then id, both
+	// descending), after the keyset when one is given. Limit is the most rows; zero or less means
+	// no limit.
+	ListReminders(ctx context.Context, f ReminderFilter) ([]domain.Reminder, error)
+}
+
+// Keyset is the position after which a reminder list continues: rows strictly after
+// (BeforeDueAt, BeforeID) in the latest-due-first order. The zero value means "from the start".
+type Keyset struct {
+	BeforeDueAt time.Time
+	BeforeID    string
+}
+
+// IsSet reports whether a cursor was given.
+func (k Keyset) IsSet() bool { return k.BeforeID != "" }
+
+// ReminderFilter selects reminders. An empty State means any.
+type ReminderFilter struct {
+	State domain.ReminderState
+	Keyset
+	Limit int
 }
 
 // SendReminderCommand is what the notification service is asked to send. CommandID is the

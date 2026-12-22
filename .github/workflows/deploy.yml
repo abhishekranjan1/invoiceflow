@@ -1,0 +1,222 @@
+name: deploy
+
+# Promotes images that CI already built, BY DIGEST. Nothing is rebuilt here.
+# Run from the Actions tab (workflow_dispatch) or call it from another workflow (workflow_call).
+#
+# Environment secret (set on the GitHub environment named like the input, never in the repository):
+#   KUBE_CONFIG_B64  base64 of a kubeconfig for a service account that may manage the namespace.
+# The environment's "required reviewers" setting is the approval gate.
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target environment
+        type: choice
+        options: [staging, production]
+        required: true
+      version:
+        description: Git sha (full or short) or git tag whose CI build to deploy
+        type: string
+        required: true
+      not_before:
+        description: "Optional ISO UTC time (for example 2026-12-22T02:00:00Z). Do not start before it."
+        type: string
+        required: false
+        default: ""
+  workflow_call:
+    inputs:
+      environment:
+        type: string
+        required: true
+      version:
+        type: string
+        required: true
+      not_before:
+        type: string
+        required: false
+        default: ""
+    secrets:
+      KUBE_CONFIG_B64:
+        required: false
+
+permissions:
+  contents: read
+  packages: read
+  deployments: read
+
+# One deploy per environment at a time; a second waits instead of racing the first.
+concurrency:
+  group: deploy-${{ inputs.environment }}
+  cancel-in-progress: false
+
+env:
+  KUSTOMIZE_VERSION: v5.4.3
+  KUBECTL_VERSION: v1.31.0
+
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.sha.outputs.sha }}
+      images: ${{ steps.digests.outputs.images }}
+    steps:
+      - name: validate inputs
+        env:
+          ENVIRONMENT: ${{ inputs.environment }}
+          NOT_BEFORE: ${{ inputs.not_before }}
+        run: |
+          case "$ENVIRONMENT" in staging|production) ;; *) echo "environment must be staging or production"; exit 1;; esac
+          if [ -n "$NOT_BEFORE" ]; then
+            date -u -d "$NOT_BEFORE" +%s >/dev/null || { echo "not_before is not a valid time: $NOT_BEFORE"; exit 1; }
+            case "$NOT_BEFORE" in *Z) ;; *) echo "not_before must be UTC and end in Z"; exit 1;; esac
+          fi
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: resolve version to a full commit on main
+        id: sha
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          sha="$(git rev-parse --verify "${VERSION}^{commit}")" || { echo "version $VERSION is not a commit or tag in this repository"; exit 1; }
+          git fetch origin main
+          git merge-base --is-ancestor "$sha" origin/main || { echo "$sha is not on main: only images built from main are published"; exit 1; }
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      - name: production needs a successful staging deploy of the same commit
+        if: inputs.environment == 'production'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.sha.outputs.sha }}
+        run: |
+          id="$(gh api "repos/${GITHUB_REPOSITORY}/deployments?environment=staging&sha=${SHA}" --jq '.[0].id // empty')"
+          test -n "$id" || { echo "no staging deployment of $SHA found: deploy it to staging first"; exit 1; }
+          state="$(gh api "repos/${GITHUB_REPOSITORY}/deployments/${id}/statuses" --jq '.[0].state // empty')"
+          test "$state" = "success" || { echo "latest staging deployment of $SHA is '$state', not success"; exit 1; }
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: read the digest of each image from GHCR
+        id: digests
+        env:
+          SHA: ${{ steps.sha.outputs.sha }}
+        run: |
+          owner="$(echo "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')"
+          images='[]'
+          for n in gateway invoice dispute collections notification web; do
+            repo="ghcr.io/${owner}/invoiceflow-${n}"
+            d="$(docker buildx imagetools inspect "${repo}:${SHA}" --format '{{.Manifest.Digest}}')" \
+              || { echo "no image ${repo}:${SHA}: did CI finish on main for this commit?"; exit 1; }
+            case "$d" in sha256:*) ;; *) echo "unexpected digest for $n: $d"; exit 1;; esac
+            images="$(echo "$images" | jq -c --arg n "$n" --arg r "$repo" --arg d "$d" '. + [{name:$n,repo:$r,digest:$d}]')"
+          done
+          echo "images=$images" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Promoting ${SHA}"
+            echo "| image | digest |"; echo "|---|---|"
+            echo "$images" | jq -r '.[] | "| \(.name) | `\(.digest)` |"'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    needs: resolve
+    runs-on: ubuntu-latest
+    # Approval: configure required reviewers on each GitHub environment.
+    environment: ${{ inputs.environment }}
+    timeout-minutes: 120
+    env:
+      ENVIRONMENT: ${{ inputs.environment }}
+      SHA: ${{ needs.resolve.outputs.sha }}
+      IMAGES: ${{ needs.resolve.outputs.images }}
+      NOT_BEFORE: ${{ inputs.not_before }}
+      KUBE_CONFIG_B64: ${{ secrets.KUBE_CONFIG_B64 }}
+    steps:
+      - name: wait for the release window
+        run: |
+          if [ -z "$NOT_BEFORE" ]; then echo "no not_before: starting now"; exit 0; fi
+          now="$(date -u +%s)"; at="$(date -u -d "$NOT_BEFORE" +%s)"
+          if [ "$now" -ge "$at" ]; then echo "window open since $NOT_BEFORE"; exit 0; fi
+          wait=$((at - now))
+          # Waiting costs runner minutes, so only short waits are allowed; start the run closer to the window.
+          if [ "$wait" -gt 3600 ]; then
+            echo "refusing to start: $NOT_BEFORE is $((wait / 60)) minutes away (limit 60). Re-run closer to the window."
+            exit 1
+          fi
+          echo "waiting ${wait}s until $NOT_BEFORE"
+          sleep "$wait"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
+      - name: install kubectl and kustomize
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -fsSL -o "$RUNNER_TEMP/bin/kubectl" "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/amd64/kubectl"
+          echo "$(curl -fsSL "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/amd64/kubectl.sha256")  $RUNNER_TEMP/bin/kubectl" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/bin/kubectl"
+          curl -fsSL "https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2F${KUSTOMIZE_VERSION}/kustomize_${KUSTOMIZE_VERSION}_linux_amd64.tar.gz" | tar -xz -C "$RUNNER_TEMP/bin" kustomize
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: cluster access
+        run: |
+          test -n "$KUBE_CONFIG_B64" || { echo "secret KUBE_CONFIG_B64 is not set on environment $ENVIRONMENT"; exit 1; }
+          umask 077
+          echo "$KUBE_CONFIG_B64" | base64 -d > "$RUNNER_TEMP/kubeconfig"
+          echo "KUBECONFIG=$RUNNER_TEMP/kubeconfig" >> "$GITHUB_ENV"
+      - name: set image digests and render
+        run: |
+          cd "deploy/k8s/overlays/${ENVIRONMENT}"
+          echo "$IMAGES" | jq -r '.[] | "invoiceflow/\(.name)=\(.repo)@\(.digest)"' | while read -r pair; do
+            kustomize edit set image "$pair"
+          done
+          kustomize build . > "$RUNNER_TEMP/rendered.yaml"
+          # Every image must now be a digest, none the all-zero placeholder.
+          if grep -E 'image: .*@sha256:0{64}' "$RUNNER_TEMP/rendered.yaml"; then echo "placeholder digest left in the output"; exit 1; fi
+          grep -c 'image: .*@sha256:' "$RUNNER_TEMP/rendered.yaml"
+          echo "NAMESPACE=$(kustomize build . | sed -n 's/^  namespace: //p' | head -1)" >> "$GITHUB_ENV"
+      - name: server-side dry run
+        run: kubectl apply --dry-run=server -f "$RUNNER_TEMP/rendered.yaml"
+      - name: "migrations (gated, nothing rolls out unless they complete)"
+        run: |
+          # A Job's pod template cannot change, so last release's Jobs are removed first.
+          kubectl -n "$NAMESPACE" delete job -l app.kubernetes.io/component=migrate --ignore-not-found --wait=true || true
+          kubectl apply -l invoiceflow.io/stage=pre-migrate -f "$RUNNER_TEMP/rendered.yaml"
+          if ! kubectl -n "$NAMESPACE" wait --for=condition=complete job -l app.kubernetes.io/component=migrate --timeout=330s; then
+            echo "migrations did not complete; nothing was rolled out"
+            kubectl -n "$NAMESPACE" get jobs -l app.kubernetes.io/component=migrate
+            for j in $(kubectl -n "$NAMESPACE" get jobs -l app.kubernetes.io/component=migrate -o name); do
+              echo "--- $j"; kubectl -n "$NAMESPACE" logs "$j" --all-containers --tail=50 || true
+            done
+            exit 1
+          fi
+      - name: apply the rest
+        id: apply
+        run: |
+          echo "started=true" >> "$GITHUB_OUTPUT"
+          kubectl apply -l 'invoiceflow.io/stage!=pre-migrate' -f "$RUNNER_TEMP/rendered.yaml"
+      - name: wait for rollouts
+        run: |
+          for d in $(kubectl -n "$NAMESPACE" get deploy -l app.kubernetes.io/part-of=invoiceflow -o name); do
+            kubectl -n "$NAMESPACE" rollout status "$d" --timeout=300s
+          done
+      - name: smoke check through the gateway
+        run: |
+          host="$(kubectl -n "$NAMESPACE" get ingress invoiceflow -o jsonpath='{.spec.rules[?(@.http.paths[0].backend.service.name=="gateway")].host}')"
+          test -n "$host" || { echo "no gateway host on the ingress"; exit 1; }
+          for _ in $(seq 1 12); do
+            if curl -fsS --max-time 5 "https://${host}/readyz"; then echo; echo "smoke check passed"; exit 0; fi
+            sleep 5
+          done
+          echo "gateway /readyz did not answer 200 on https://${host}"; exit 1
+      - name: roll back on failure
+        if: failure() && steps.apply.outputs.started == 'true'
+        run: |
+          echo "rolling back every deployment to its previous revision"
+          for d in $(kubectl -n "$NAMESPACE" get deploy -l app.kubernetes.io/part-of=invoiceflow -o name); do
+            kubectl -n "$NAMESPACE" rollout undo "$d" || true
+          done
+          for d in $(kubectl -n "$NAMESPACE" get deploy -l app.kubernetes.io/part-of=invoiceflow -o name); do
+            kubectl -n "$NAMESPACE" rollout status "$d" --timeout=300s || true
+          done
+          echo "Migrations are not undone: they are expand-only, so the previous version runs on the new schema."
+      - name: remove kubeconfig
+        if: always()
+        run: rm -f "$RUNNER_TEMP/kubeconfig"

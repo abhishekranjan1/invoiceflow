@@ -1,0 +1,47 @@
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: gateway
+spec:
+  minAvailable: 2
+  maxUnavailable: null
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: invoice
+spec:
+  minAvailable: 2
+  maxUnavailable: null
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: dispute
+spec:
+  minAvailable: 2
+  maxUnavailable: null
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: collections
+spec:
+  minAvailable: 2
+  maxUnavailable: null
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: notification
+spec:
+  minAvailable: 2
+  maxUnavailable: null
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: web
+spec:
+  minAvailable: 2
+  maxUnavailable: null

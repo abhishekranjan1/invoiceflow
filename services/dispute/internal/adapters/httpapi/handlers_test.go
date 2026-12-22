@@ -278,3 +278,81 @@ func TestForbiddenCallerDoesNotReserveKey(t *testing.T) {
 	resp, _ = g.call("POST", "/v1/invoices/inv_1/disputes", "finance", openBody, "Idempotency-Key", "k2")
 	g.want(resp, http.StatusCreated)
 }
+
+func (g *rig) list(query, roles string) (*http.Response, DisputeListResponse) {
+	g.t.Helper()
+	resp, raw := g.call("GET", "/v1/disputes"+query, roles, "")
+	g.want(resp, http.StatusOK)
+	return resp, decode[DisputeListResponse](g.t, raw)
+}
+
+func TestListDisputesPagingAndOrder(t *testing.T) {
+	g := newRig(t)
+	a, b, c := g.openOne("inv_1"), g.openOne("inv_2"), g.openOne("inv_3")
+	_, p1 := g.list("?limit=2", "viewer")
+	if len(p1.Items) != 2 || p1.Items[0].ID != c.ID || p1.Items[1].ID != b.ID || p1.NextCursor == "" {
+		t.Fatalf("page 1 = %+v", p1)
+	}
+	if p1.Items[0].Notes == nil {
+		t.Fatal("items must carry notes as an array")
+	}
+	_, p2 := g.list("?limit=2&cursor="+p1.NextCursor, "viewer")
+	if len(p2.Items) != 1 || p2.Items[0].ID != a.ID || p2.NextCursor != "" {
+		t.Fatalf("page 2 = %+v", p2)
+	}
+}
+
+func TestListDisputesEmptyIsAnArray(t *testing.T) {
+	g := newRig(t)
+	resp, raw := g.call("GET", "/v1/disputes", "viewer", "")
+	g.want(resp, http.StatusOK)
+	if !strings.Contains(string(raw), `"items":[]`) {
+		t.Fatalf("body = %s, want an empty items array", raw)
+	}
+}
+
+func TestListDisputesStateFilter(t *testing.T) {
+	g := newRig(t)
+	a := g.openOne("inv_1")
+	g.openOne("inv_2")
+	g.call("POST", "/v1/disputes/"+a.ID+"/review", "finance", "")
+	_, l := g.list("?state=under_review", "finance")
+	if len(l.Items) != 1 || l.Items[0].ID != a.ID {
+		t.Fatalf("under_review = %+v", l)
+	}
+	_, l = g.list("?state=open", "admin")
+	if len(l.Items) != 1 || l.Items[0].ID == a.ID {
+		t.Fatalf("open = %+v", l)
+	}
+	_, l = g.list("?state=resolved", "collections_agent")
+	if len(l.Items) != 0 {
+		t.Fatalf("resolved = %+v", l)
+	}
+}
+
+func TestListDisputesQueryAndRoleErrors(t *testing.T) {
+	g := newRig(t)
+	cases := []struct {
+		name, query, roles string
+		status             int
+		code               string
+	}{
+		{"bad state", "?state=closed", "viewer", 400, "dispute.invalid_input"},
+		{"bad limit", "?limit=0", "viewer", 422, CodeInvalidLimit},
+		{"limit too big", "?limit=201", "viewer", 422, CodeInvalidLimit},
+		{"limit not a number", "?limit=x", "viewer", 422, CodeInvalidLimit},
+		{"bad cursor", "?cursor=not-a-cursor", "viewer", 422, CodeInvalidCursor},
+		{"unknown role", "", "intern", 403, "auth.forbidden"},
+		{"no principal", "", "", 401, "auth.unauthenticated"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			g.t = t
+			resp, raw := g.call("GET", "/v1/disputes"+c.query, c.roles, "")
+			g.want(resp, c.status)
+			if p := decode[problem](t, raw); p.Code != c.code || p.Status != c.status {
+				t.Fatalf("problem = %+v, want code %s", p, c.code)
+			}
+		})
+	}
+}

@@ -9,6 +9,8 @@ import (
 	_ "github.com/getkin/kin-openapi/openapi3"
 	_ "github.com/getkin/kin-openapi/openapi3filter"
 	_ "github.com/getkin/kin-openapi/routers/legacy"
+	_ "github.com/go-jose/go-jose/v4"
+	_ "github.com/go-jose/go-jose/v4/jwt"
 	_ "github.com/go-playground/validator/v10"
 	_ "github.com/golang-migrate/migrate/v4"
 	_ "github.com/golang-migrate/migrate/v4/database/pgx/v5"
@@ -33,5 +35,6 @@ import (
 	_ "go.opentelemetry.io/otel/sdk/trace/tracetest"
 	_ "go.opentelemetry.io/otel/semconv/v1.26.0"
 	_ "go.opentelemetry.io/otel/trace"
+	_ "golang.org/x/time/rate"
 	_ "gopkg.in/yaml.v3"
 )

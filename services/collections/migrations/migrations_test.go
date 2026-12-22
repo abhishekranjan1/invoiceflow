@@ -94,3 +94,16 @@ func TestDownDropsExactlyWhatUpCreates(t *testing.T) {
 		t.Error("reminders must be dropped before reminder_plans")
 	}
 }
+
+func TestReminderListIndexIsAdditive(t *testing.T) {
+	up, down := read(t, "0002_reminder_list_order.up.sql"), read(t, "0002_reminder_list_order.down.sql")
+	if !regexp.MustCompile(`(?is)CREATE INDEX reminders_list_idx\s+ON reminders\s*\(\s*tenant_id\s*,\s*due_at DESC\s*,\s*id DESC\s*\)`).MatchString(up) {
+		t.Error("index reminders_list_idx on (tenant_id, due_at DESC, id DESC) missing")
+	}
+	if regexp.MustCompile(`(?i)\b(DROP|ALTER|UPDATE|DELETE)\b`).MatchString(up) {
+		t.Error("an expand-only migration must not drop, alter or rewrite anything")
+	}
+	if !regexp.MustCompile(`(?i)DROP INDEX\s+(IF EXISTS\s+)?reminders_list_idx\b`).MatchString(down) {
+		t.Error("down does not drop reminders_list_idx")
+	}
+}

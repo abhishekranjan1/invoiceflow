@@ -1,0 +1,25 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html { font-family: theme('fontFamily.body'); background: theme('colors.paper'); color: theme('colors.ink.DEFAULT'); }
+  body { min-width: 320px; }
+  :focus-visible { outline: 3px solid theme('colors.teal.DEFAULT'); outline-offset: 2px; border-radius: 4px; }
+  a { color: theme('colors.teal.dark'); text-decoration: underline; text-underline-offset: 2px; }
+  code { font-size: 0.85em; }
+}
+
+@layer components {
+  .field { @apply w-full rounded-md border border-[#8a8470] bg-white px-3 py-2 text-sm text-ink; }
+  .field[aria-invalid='true'] { @apply border-rose-ink; }
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-medium disabled:opacity-60 disabled:cursor-not-allowed; }
+  .btn-primary { @apply btn bg-teal text-white hover:bg-teal-dark; }
+  .btn-secondary { @apply btn border border-[#8a8470] bg-white text-ink hover:bg-[#f1ede1]; }
+  .th { @apply text-left text-xs uppercase tracking-wide text-ink-soft font-medium px-3 py-2; }
+  .td { @apply px-3 py-2.5 text-sm align-top; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-spin { animation: none; }
+}

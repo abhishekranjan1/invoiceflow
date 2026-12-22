@@ -96,6 +96,47 @@ func (s *Service) ListPlans(ctx context.Context, status domain.PlanStatus) ([]do
 	return s.d.Plans.ListPlans(ctx, status)
 }
 
+// Paging limits for ListReminders.
+const (
+	DefaultLimit = 50
+	MaxLimit     = 200
+)
+
+// ListRemindersInput filters and pages the reminder list; Limit 0 means DefaultLimit.
+type ListRemindersInput struct {
+	State domain.ReminderState // empty means any
+	ports.Keyset
+	Limit int
+}
+
+// ReminderPage is one page of reminders, latest due first. HasMore means a next page exists:
+// build the cursor from the last item.
+type ReminderPage struct {
+	Items   []domain.Reminder
+	HasMore bool
+}
+
+// ListReminders returns a page of reminders across invoices. The tenant comes from the context.
+func (s *Service) ListReminders(ctx context.Context, in ListRemindersInput) (ReminderPage, error) {
+	if _, err := requireTenant(ctx); err != nil {
+		return ReminderPage{}, err
+	}
+	limit := in.Limit
+	if limit <= 0 {
+		limit = DefaultLimit
+	}
+	limit = min(limit, MaxLimit)
+	rows, err := s.d.Plans.ListReminders(ctx, ports.ReminderFilter{State: in.State, Keyset: in.Keyset, Limit: limit + 1})
+	if err != nil {
+		return ReminderPage{}, err
+	}
+	more := len(rows) > limit // the extra look-ahead row says a next page exists
+	if more {
+		rows = rows[:limit]
+	}
+	return ReminderPage{Items: rows, HasMore: more}, nil
+}
+
 func requireTenant(ctx context.Context) (string, error) {
 	t := reqctx.TenantID(ctx)
 	if t == "" {

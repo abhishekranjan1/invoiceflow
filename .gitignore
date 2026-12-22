@@ -19,3 +19,6 @@ deploy/compose/.env
 # Web
 node_modules/
 web/dist/
+tests/e2e/node_modules/
+tests/e2e/test-results/
+tests/e2e/playwright-report/

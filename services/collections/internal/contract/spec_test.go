@@ -42,6 +42,7 @@ func TestSpecOperations(t *testing.T) {
 	want := []string{
 		"GET /v1/invoices/{invoice_id}/reminders",
 		"GET /v1/reminder-plans",
+		"GET /v1/reminders",
 		"POST /v1/admin/reminder-runs",
 		"PUT /v1/admin/clock",
 	}
@@ -134,5 +135,47 @@ func TestErrorsAreProblemDocuments(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestReminderListContract(t *testing.T) {
+	doc := load(t)
+	op := doc.Paths.Find("/v1/reminders").Get
+	if op == nil || op.OperationID != "listReminders" {
+		t.Fatalf("GET /v1/reminders = %+v", op)
+	}
+	params := map[string]bool{}
+	for _, p := range op.Parameters {
+		if p.Value != nil && p.Value.In == "query" && !p.Value.Required {
+			params[p.Value.Name] = true
+		}
+	}
+	for _, n := range []string{"state", "cursor", "limit"} {
+		if !params[n] {
+			t.Errorf("optional query parameter %s missing", n)
+		}
+	}
+	page := doc.Components.Schemas["ReminderPage"]
+	if page == nil || page.Value.Properties["items"] == nil || page.Value.Properties["next_cursor"] == nil {
+		t.Fatal("ReminderPage needs items and next_cursor")
+	}
+	if len(page.Value.Required) != 1 || page.Value.Required[0] != "items" {
+		t.Errorf("ReminderPage required = %v, want [items]", page.Value.Required)
+	}
+	item := doc.Components.Schemas["ReminderItem"].Value
+	hasInvoiceID, refsReminder := false, false
+	for _, part := range item.AllOf {
+		if part.Ref == "#/components/schemas/Reminder" {
+			refsReminder = true
+		}
+		if part.Value != nil && part.Value.Properties["invoice_id"] != nil {
+			hasInvoiceID = true
+			if len(part.Value.Required) != 1 || part.Value.Required[0] != "invoice_id" {
+				t.Errorf("invoice_id must be required, got %v", part.Value.Required)
+			}
+		}
+	}
+	if !refsReminder || !hasInvoiceID {
+		t.Errorf("ReminderItem must be Reminder plus invoice_id (reminder=%v invoice_id=%v)", refsReminder, hasInvoiceID)
 	}
 }

@@ -3,6 +3,8 @@ package app_test
 import (
 	"context"
 	"errors"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -13,6 +15,7 @@ import (
 	"github.com/abhishekranjan1/invoiceflow/services/collections/internal/app/fakes"
 	"github.com/abhishekranjan1/invoiceflow/services/collections/internal/domain"
 	"github.com/abhishekranjan1/invoiceflow/services/collections/internal/policy"
+	"github.com/abhishekranjan1/invoiceflow/services/collections/internal/ports"
 )
 
 // recMetrics counts Inc calls by name and reason label.
@@ -525,5 +528,95 @@ func TestRunDueResumedStepIsSupersededByALaterDueStep(t *testing.T) {
 	}
 	if r := e.reminder(t, 1); r.State != domain.ReminderSuppressed || r.SuppressionReason != domain.ReasonSuperseded || !r.ResumeAt.IsZero() {
 		t.Fatalf("step 1 = %+v", r)
+	}
+}
+
+func twoPlannedInvoices(t *testing.T) *env {
+	t.Helper()
+	e := newEnv(t, &fixedPolicy{d: domain.Allow{}}, day0.AddDate(0, 0, 3))
+	e.inv.Put(invoice("i1", policy.InvoiceOpen, 500))
+	e.inv.Put(invoice("i2", policy.InvoiceOpen, 700))
+	e.plan(t)
+	return e
+}
+
+func reminderKeys(p app.ReminderPage) []string {
+	var out []string
+	for _, r := range p.Items {
+		out = append(out, r.InvoiceID+"#"+strconv.Itoa(r.Step))
+	}
+	return out
+}
+
+func TestListRemindersLatestDueFirstThenIDDescending(t *testing.T) {
+	e := twoPlannedInvoices(t)
+	p, err := e.svc.ListReminders(e.ctx, app.ListRemindersInput{})
+	if err != nil || p.HasMore {
+		t.Fatalf("ListReminders = %+v, %v", p, err)
+	}
+	want := "i2#3,i1#3,i2#2,i1#2,i2#1,i1#1" // same due_at in both invoices: the larger id first
+	if got := strings.Join(reminderKeys(p), ","); got != want {
+		t.Fatalf("order = %s, want %s", got, want)
+	}
+}
+
+func TestListRemindersPagesWithAKeyset(t *testing.T) {
+	e := twoPlannedInvoices(t)
+	var seen []string
+	var ks ports.Keyset
+	for pages := 0; pages < 10; pages++ {
+		p, err := e.svc.ListReminders(e.ctx, app.ListRemindersInput{Limit: 4, Keyset: ks})
+		if err != nil {
+			t.Fatal(err)
+		}
+		seen = append(seen, reminderKeys(p)...)
+		if !p.HasMore {
+			if got := strings.Join(seen, ","); got != "i2#3,i1#3,i2#2,i1#2,i2#1,i1#1" {
+				t.Fatalf("all pages = %s", got)
+			}
+			if pages != 1 {
+				t.Fatalf("took %d pages, want 2", pages+1)
+			}
+			return
+		}
+		last := p.Items[len(p.Items)-1]
+		ks = ports.Keyset{BeforeDueAt: last.DueAt, BeforeID: last.ID}
+		if len(p.Items) != 4 {
+			t.Fatalf("page size = %d, want 4", len(p.Items))
+		}
+	}
+	t.Fatal("paging never ended")
+}
+
+func TestListRemindersStateFilter(t *testing.T) {
+	e := twoPlannedInvoices(t)
+	r := e.reminder(t, 1)
+	if err := r.MarkSending(); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.mem.Save(e.ctx, r); err != nil {
+		t.Fatal(err)
+	}
+	p, err := e.svc.ListReminders(e.ctx, app.ListRemindersInput{State: domain.ReminderSending})
+	if err != nil || strings.Join(reminderKeys(p), ",") != "i1#1" {
+		t.Fatalf("sending = %v, %v", reminderKeys(p), err)
+	}
+	p, err = e.svc.ListReminders(e.ctx, app.ListRemindersInput{State: domain.ReminderScheduled})
+	if err != nil || len(p.Items) != 5 {
+		t.Fatalf("scheduled = %v, %v", reminderKeys(p), err)
+	}
+	if p, _ = e.svc.ListReminders(e.ctx, app.ListRemindersInput{State: domain.ReminderFailed}); len(p.Items) != 0 {
+		t.Fatalf("failed = %v", reminderKeys(p))
+	}
+}
+
+func TestListRemindersNeedsATenantAndClampsTheLimit(t *testing.T) {
+	e := twoPlannedInvoices(t)
+	if _, err := e.svc.ListReminders(context.Background(), app.ListRemindersInput{}); err == nil {
+		t.Fatal("ListReminders without a tenant succeeded")
+	}
+	p, err := e.svc.ListReminders(e.ctx, app.ListRemindersInput{Limit: 100000})
+	if err != nil || len(p.Items) != 6 || p.HasMore {
+		t.Fatalf("huge limit = %d items more=%v, %v", len(p.Items), p.HasMore, err)
 	}
 }

@@ -1,0 +1,55 @@
+# Local test identity provider for InvoiceFlow. Test-only: in-memory storage, static users
+# with the throwaway passwords listed in README.md, no real secrets. Never use in production.
+issuer: http://localhost:5556/dex
+
+storage:
+  type: memory
+
+web:
+  http: 0.0.0.0:5556
+  # The SPA reads the discovery document and keys from the browser, so Dex must allow its origin.
+  allowedOrigins:
+    - http://localhost:3030
+    - http://localhost:5173
+
+# /healthz for the container health check (not published to the host).
+telemetry:
+  http: 0.0.0.0:5558
+
+oauth2:
+  # Sign-in goes straight through; there is no consent screen for a first-party app.
+  skipApprovalScreen: true
+  responseTypes: [code]
+  # Authorization code (with PKCE) is the only way in: the password grant stays off.
+  grantTypes: [authorization_code, refresh_token]
+
+staticClients:
+  # The SPA is a public client: no secret, PKCE required (S256).
+  - id: invoiceflow-spa
+    name: InvoiceFlow web
+    public: true
+    redirectURIs:
+      - http://localhost:3030/auth/callback
+      - http://localhost:5173/auth/callback
+
+enablePasswordDB: true
+
+# Dex static users carry no groups, so the gateway maps email to roles
+# (deploy/compose/gateway/principals.yaml).
+staticPasswords:
+  - email: fiona@invoiceflow.test
+    hash: "$2a$10$CqsHV.f410WammOK4kblNO9NfZIfGh/xywx0PoK4YasfW7/WQN9b2"
+    username: fiona
+    userID: 5f0c1e0a-0000-4000-8000-000000000001
+  - email: carl@invoiceflow.test
+    hash: "$2a$10$Wklz/7gXReMTH42N67wBEO9zKSF0HkBByj/BlfxE7tWAXKR2Mzoky"
+    username: carl
+    userID: 5f0c1e0a-0000-4000-8000-000000000002
+  - email: vera@invoiceflow.test
+    hash: "$2a$10$H3D5xAuV/yVSDjx2.BAEV.iEbNtXnVC49dtydqsf6pQSoIdBiY0cC"
+    username: vera
+    userID: 5f0c1e0a-0000-4000-8000-000000000003
+  - email: alex@invoiceflow.test
+    hash: "$2a$10$ezoiA8VEudt7hsU0VJnnMODof0XB9TLp7vOVwo31rPDU5ATXatPmO"
+    username: alex
+    userID: 5f0c1e0a-0000-4000-8000-000000000004

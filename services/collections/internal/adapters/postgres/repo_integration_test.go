@@ -244,3 +244,63 @@ func TestIntegrationPlanSaveAndList(t *testing.T) {
 		t.Fatalf("all plans = %+v", got)
 	}
 }
+
+func TestIntegrationListRemindersOrderKeysetAndTenant(t *testing.T) {
+	ctx, repo, _, _ := setup(t)
+	seed(t, ctx, repo, "a")
+	seed(t, ctx, repo, "b") // same due dates as "a": the id breaks the tie
+	all, err := repo.ListReminders(ctx, ports.ReminderFilter{})
+	if err != nil || len(all) != 6 {
+		t.Fatalf("ListReminders = %d, %v", len(all), err)
+	}
+	for i := 1; i < len(all); i++ {
+		p, c := all[i-1], all[i]
+		if c.DueAt.After(p.DueAt) || (c.DueAt.Equal(p.DueAt) && c.ID >= p.ID) {
+			t.Fatalf("order broken between %s and %s", p.ID, c.ID)
+		}
+	}
+	// walk the pages of 4 with the keyset and meet every row exactly once
+	var walked []domain.Reminder
+	var ks ports.Keyset
+	for {
+		page, err := repo.ListReminders(ctx, ports.ReminderFilter{Keyset: ks, Limit: 4})
+		if err != nil {
+			t.Fatal(err)
+		}
+		walked = append(walked, page...)
+		if len(page) < 4 {
+			break
+		}
+		last := page[len(page)-1]
+		ks = ports.Keyset{BeforeDueAt: last.DueAt, BeforeID: last.ID}
+	}
+	if len(walked) != 6 {
+		t.Fatalf("walked %d rows, want 6", len(walked))
+	}
+	for i := range walked {
+		if walked[i].ID != all[i].ID {
+			t.Fatalf("walk differs from the full list at %d: %s vs %s", i, walked[i].ID, all[i].ID)
+		}
+	}
+	// state filter
+	r := all[5]
+	if err := r.MarkSending(); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.Save(ctx, r); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := repo.ListReminders(ctx, ports.ReminderFilter{State: domain.ReminderSending}); len(got) != 1 || got[0].ID != r.ID {
+		t.Fatalf("sending = %+v", got)
+	}
+	if got, _ := repo.ListReminders(ctx, ports.ReminderFilter{State: domain.ReminderScheduled}); len(got) != 5 {
+		t.Fatalf("scheduled = %d, want 5", len(got))
+	}
+	other := reqctx.WithTenantID(context.Background(), "someone_else")
+	if got, err := repo.ListReminders(other, ports.ReminderFilter{}); err != nil || len(got) != 0 {
+		t.Fatalf("another tenant sees %d reminders, %v", len(got), err)
+	}
+	if _, err := repo.ListReminders(context.Background(), ports.ReminderFilter{}); err == nil {
+		t.Fatal("ListReminders without a tenant succeeded")
+	}
+}

@@ -21,6 +21,18 @@ type ReminderDTO struct {
 	ResumeAt          *string `json:"resume_at,omitempty"`
 }
 
+// ReminderItemDTO is a reminder with the invoice it belongs to, for the cross-invoice list.
+type ReminderItemDTO struct {
+	ReminderDTO
+	InvoiceID string `json:"invoice_id"`
+}
+
+// ReminderPageDTO is a page of reminders; NextCursor is absent on the last page.
+type ReminderPageDTO struct {
+	Items      []ReminderItemDTO `json:"items"`
+	NextCursor string            `json:"next_cursor,omitempty"`
+}
+
 // ReminderListDTO is the timeline of one invoice.
 type ReminderListDTO struct {
 	InvoiceID string        `json:"invoice_id"`
@@ -102,4 +114,17 @@ func toPlanDTO(p domain.Plan) PlanDTO {
 
 func toRunResultDTO(planned app.PlanResult, run app.RunCounts) RunResultDTO {
 	return RunResultDTO{Planned: planned.Planned, Allowed: run.Allowed, Suppressed: run.Suppressed, Deferred: run.Deferred}
+}
+
+func toReminderPageDTO(p app.ReminderPage) ReminderPageDTO {
+	items := make([]ReminderItemDTO, 0, len(p.Items))
+	for _, r := range p.Items {
+		items = append(items, ReminderItemDTO{ReminderDTO: toReminderDTO(r), InvoiceID: r.InvoiceID})
+	}
+	out := ReminderPageDTO{Items: httpx.NonNil(items)}
+	if p.HasMore && len(p.Items) > 0 {
+		last := p.Items[len(p.Items)-1]
+		out.NextCursor = encodeReminderCursor(last.DueAt, last.ID)
+	}
+	return out
 }

@@ -1,0 +1,9 @@
+# Roles for the local Dex users. Dex static users carry no groups, so the gateway maps the
+# token's email claim to roles. A token that carries `roles` and `tenant_id` claims wins.
+# `tenant` is the tenant the demo data was seeded into (scripts/seed, SEED_TENANT).
+tenant: default
+users:
+  fiona@invoiceflow.test: { roles: [finance] }
+  carl@invoiceflow.test: { roles: [collections_agent] }
+  vera@invoiceflow.test: { roles: [viewer] }
+  alex@invoiceflow.test: { roles: [admin] }

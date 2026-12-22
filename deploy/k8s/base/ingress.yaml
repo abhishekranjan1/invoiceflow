@@ -1,0 +1,36 @@
+# One Ingress for the web UI and the gateway. Host names and TLS secret names are placeholders here;
+# each overlay replaces spec.rules and spec.tls. The TLS secrets are inputs (cert-manager or a person
+# creates them); no certificate or key is in this repository.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: invoiceflow
+  labels:
+    app.kubernetes.io/name: invoiceflow
+    app.kubernetes.io/component: ingress
+    app.kubernetes.io/part-of: invoiceflow
+  annotations:
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/proxy-body-size: 1m
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts: [app.invoiceflow.invalid]
+      secretName: invoiceflow-web-tls
+    - hosts: [api.invoiceflow.invalid]
+      secretName: invoiceflow-api-tls
+  rules:
+    - host: app.invoiceflow.invalid
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: {name: web, port: {name: http}}
+    - host: api.invoiceflow.invalid
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: {name: gateway, port: {name: http}}

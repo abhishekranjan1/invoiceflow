@@ -1,0 +1,66 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Everything the overlays share. Overlays set the namespace, replica counts, hostnames, OIDC
+# settings and the image digests (kustomize images: transformer, filled by the deploy workflow).
+resources:
+  - gateway.yaml
+  - invoice.yaml
+  - dispute.yaml
+  - collections.yaml
+  - notification.yaml
+  - web.yaml
+  - hpa-gateway.yaml
+  - ingress.yaml
+  - networkpolicy.yaml
+
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: invoiceflow
+      app.kubernetes.io/managed-by: kustomize
+    includeSelectors: false
+
+# Config is generated so a change gets a new name and rolls the pods. Overlays use behavior: merge.
+configMapGenerator:
+  - name: invoiceflow-common
+    literals:
+      - ENV=base
+      - LOG_LEVEL=info
+      - SHUTDOWN_TIMEOUT=10s
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector.observability.svc.cluster.local:4318
+      # Name of the feature-flag set; travels in baggage as feature.flag.set once the flag provider reads it.
+      - FEATURE_FLAG_SET=default
+  - name: gateway-config
+    literals:
+      - OIDC_LEEWAY=30s
+      - GATEWAY_DEFAULT_TENANT=default
+      - GATEWAY_INVOICE_URL=http://invoice:8080
+      - GATEWAY_DISPUTE_URL=http://dispute:8080
+      - GATEWAY_COLLECTIONS_URL=http://collections:8080
+      - GATEWAY_HSTS=true
+      - GATEWAY_UPSTREAM_TIMEOUT=3s
+      - GATEWAY_SECTION_TIMEOUT=2s
+  - name: invoice-config
+    literals:
+      - TRUST_PRINCIPAL_HEADERS=true
+  - name: dispute-config
+    literals:
+      - TRUST_PRINCIPAL_HEADERS=true
+  - name: collections-config
+    literals:
+      - TRUST_PRINCIPAL_HEADERS=true
+      - COLLECTIONS_INVOICE_URL=http://invoice:8080
+      - COLLECTIONS_LADDER_DAYS=1,7,14
+      - COLLECTIONS_RUN_INTERVAL=1m
+      - COLLECTIONS_HOURS_START=9
+      - COLLECTIONS_HOURS_END=17
+      - COLLECTIONS_HOURS_TZ=UTC
+      - COLLECTIONS_HOURS_DAYS=mon,tue,wed,thu,fri
+      - COLLECTIONS_CLOCK_MODE=system
+  - name: notification-config
+    literals:
+      - NOTIFICATION_SMTP_ADDR=smtp.mail.svc.cluster.local:25
+      - NOTIFICATION_FROM=InvoiceFlow <billing@invoiceflow.example>
+  - name: web-config
+    literals:
+      - CSP_CONNECT_SRC='self'

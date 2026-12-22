@@ -35,6 +35,19 @@ LIMIT 1`
 WHERE tenant_id = $1 AND dispute_id = $2
 ORDER BY created_at, id`
 
+	// $2 is '' (any state) or a state; $3 says whether a keyset was given. The row-value compare
+	// matches the index disputes_by_created. $6 is the page size, where zero or less means no limit.
+	sqlListDisputes = `SELECT ` + disputeColumns + ` FROM disputes
+WHERE tenant_id = $1
+  AND ($2::text = '' OR state = $2)
+  AND (NOT $3::boolean OR (created_at, id) < ($4::timestamptz, $5::text))
+ORDER BY created_at DESC, id DESC
+LIMIT NULLIF(GREATEST($6::bigint, 0), 0)`
+
+	sqlListNotesFor = `SELECT id, tenant_id, dispute_id, author, text, created_at FROM dispute_notes
+WHERE tenant_id = $1 AND dispute_id = ANY($2::text[])
+ORDER BY created_at, id`
+
 	sqlInsertDispute = `INSERT INTO disputes
     (tenant_id, id, invoice_id, reason, amount_minor, currency, state, outcome, credit_minor,
      opened_by, resolved_by, resolved_at, created_at, updated_at, version)
@@ -124,6 +137,58 @@ func (s *Store) loadOne(ctx context.Context, query, tenantID, arg string) (*doma
 		return nil, fmt.Errorf("postgres: read notes: %w", err)
 	}
 	return toDispute(r, notes), nil
+}
+
+// List implements ports.DisputeRepo: one query for the page, one for all its notes.
+func (s *Store) List(ctx context.Context, tenantID string, f ports.ListFilter) ([]*domain.Dispute, error) {
+	q := s.q(ctx)
+	rows, err := q.Query(ctx, sqlListDisputes, tenantID, string(f.State), f.IsSet(), f.BeforeCreatedAt.UTC(), f.BeforeID, f.Limit)
+	if err != nil {
+		return nil, fmt.Errorf("postgres: list disputes: %w", err)
+	}
+	var heads []disputeRow
+	for rows.Next() {
+		var r disputeRow
+		if err := rows.Scan(&r.ID, &r.TenantID, &r.InvoiceID, &r.Reason, &r.AmountMinor, &r.Currency, &r.State,
+			&r.Outcome, &r.CreditMinor, &r.OpenedBy, &r.ResolvedBy, &r.ResolvedAt,
+			&r.CreatedAt, &r.UpdatedAt, &r.Version); err != nil {
+			rows.Close()
+			return nil, fmt.Errorf("postgres: scan dispute: %w", err)
+		}
+		heads = append(heads, r)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("postgres: list disputes: %w", err)
+	}
+	if len(heads) == 0 {
+		return nil, nil
+	}
+	ids := make([]string, len(heads))
+	for i, h := range heads {
+		ids[i] = h.ID
+	}
+	nrows, err := q.Query(ctx, sqlListNotesFor, tenantID, ids)
+	if err != nil {
+		return nil, fmt.Errorf("postgres: list notes: %w", err)
+	}
+	defer nrows.Close()
+	notes := map[string][]noteRow{}
+	for nrows.Next() {
+		var n noteRow
+		if err := nrows.Scan(&n.ID, &n.TenantID, &n.DisputeID, &n.Author, &n.Text, &n.CreatedAt); err != nil {
+			return nil, fmt.Errorf("postgres: scan note: %w", err)
+		}
+		notes[n.DisputeID] = append(notes[n.DisputeID], n)
+	}
+	if err := nrows.Err(); err != nil {
+		return nil, fmt.Errorf("postgres: read notes: %w", err)
+	}
+	out := make([]*domain.Dispute, len(heads))
+	for i, h := range heads {
+		out[i] = toDispute(h, notes[h.ID])
+	}
+	return out, nil
 }
 
 // Save implements ports.DisputeRepo. The dispute and its notes are written in one transaction

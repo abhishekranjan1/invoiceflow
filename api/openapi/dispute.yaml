@@ -10,6 +10,35 @@ info:
 servers:
   - url: /
 paths:
+  /v1/disputes:
+    get:
+      operationId: listDisputes
+      summary: List disputes, newest first
+      description: >
+        Ordered by created_at descending, then id descending. Pass next_cursor back as cursor for the
+        next page; it is absent on the last page. An unknown state is a 400 problem.
+      parameters:
+        - name: state
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [open, under_review, resolved]
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: A page of disputes
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DisputeList'
+        '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+        '500': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
   /v1/invoices/{invoice_id}/disputes:
     post:
       operationId: openDispute
@@ -191,6 +220,16 @@ components:
       schema:
         type: string
         pattern: '^dsp_[0-9A-Za-z]+$'
+    Cursor:
+      name: cursor
+      in: query
+      description: Opaque cursor from a previous page's next_cursor. A cursor the service did not issue is a 422 problem.
+      schema: {type: string, minLength: 1, maxLength: 512}
+    Limit:
+      name: limit
+      in: query
+      description: Page size, default 50, maximum 200. Anything else is a 422 problem.
+      schema: {type: integer, minimum: 1, maximum: 200, default: 50}
     IdempotencyKey:
       name: Idempotency-Key
       in: header
@@ -315,6 +354,17 @@ components:
         created_at: {type: string, format: date-time}
         updated_at: {type: string, format: date-time}
         resolved_at: {type: string, format: date-time}
+    DisputeList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Dispute'
+        next_cursor:
+          type: string
+          description: Absent on the last page.
     DisputeStatus:
       type: object
       required: [invoice_id, state]

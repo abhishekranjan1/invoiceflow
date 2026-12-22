@@ -1,0 +1,25 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: invoiceflow
+spec:
+  tls:
+    - hosts: [app.invoiceflow.example]
+      secretName: invoiceflow-web-tls
+    - hosts: [api.invoiceflow.example]
+      secretName: invoiceflow-api-tls
+  rules:
+    - host: app.invoiceflow.example
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: {name: web, port: {name: http}}
+    - host: api.invoiceflow.example
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: {name: gateway, port: {name: http}}

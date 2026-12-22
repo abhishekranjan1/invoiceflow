@@ -4,6 +4,7 @@ package fakes
 import (
 	"context"
 	"fmt"
+	"sort"
 	"sync"
 
 	"github.com/abhishekranjan1/invoiceflow/services/dispute/internal/domain"
@@ -92,6 +93,33 @@ func (m *Memory) LatestByInvoice(_ context.Context, tenantID, invoiceID string) 
 		return nil, ports.ErrNotFound
 	}
 	return clone(best), nil
+}
+
+// List implements ports.DisputeRepo: newest first by (created_at, id), after the keyset.
+func (m *Memory) List(_ context.Context, tenantID string, f ports.ListFilter) ([]*domain.Dispute, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []*domain.Dispute
+	for _, k := range m.order {
+		d := m.disputes[k]
+		if d.TenantID != tenantID || (f.State != "" && d.State != f.State) {
+			continue
+		}
+		if f.IsSet() && !(d.CreatedAt.Before(f.BeforeCreatedAt) || (d.CreatedAt.Equal(f.BeforeCreatedAt) && d.ID < f.BeforeID)) {
+			continue
+		}
+		out = append(out, clone(d))
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if !out[i].CreatedAt.Equal(out[j].CreatedAt) {
+			return out[i].CreatedAt.After(out[j].CreatedAt)
+		}
+		return out[i].ID > out[j].ID
+	})
+	if f.Limit > 0 && len(out) > f.Limit {
+		out = out[:f.Limit]
+	}
+	return out, nil
 }
 
 // Save implements ports.DisputeRepo. Like the database it enforces one active dispute per invoice

@@ -30,6 +30,7 @@ func newRouter(svc service, idem idempotency.Store) http.Handler {
 
 	// Role check first, so a caller without the role never reserves an idempotency key.
 	mux.Handle("POST /v1/invoices/{invoice_id}/disputes", httpx.Chain(httpx.Wrap(h.open), writers, once))
+	mux.Handle("GET /v1/disputes", httpx.Chain(httpx.Wrap(h.list), readers))
 	mux.Handle("GET /v1/disputes/{dispute_id}", httpx.Chain(httpx.Wrap(h.get), readers))
 	mux.Handle("POST /v1/disputes/{dispute_id}/notes", httpx.Chain(httpx.Wrap(h.addNote), writers, once))
 	mux.Handle("POST /v1/disputes/{dispute_id}/review", httpx.Chain(httpx.Wrap(h.review), writers, once))

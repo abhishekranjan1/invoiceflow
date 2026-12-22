@@ -361,3 +361,99 @@ func TestULIDGenerator(t *testing.T) {
 		t.Fatalf("ids = %q %q", d, n)
 	}
 }
+
+// seedDisputes opens one dispute per invoice, a minute apart, and returns them oldest first.
+func seedDisputes(t *testing.T, e env, invoices ...string) []*domain.Dispute {
+	t.Helper()
+	var out []*domain.Dispute
+	for _, inv := range invoices {
+		out = append(out, open(t, e, inv))
+		e.clk.Advance(time.Minute)
+	}
+	return out
+}
+
+func ids(p app.Page) []string {
+	var out []string
+	for _, d := range p.Items {
+		out = append(out, d.ID)
+	}
+	return out
+}
+
+func TestListDisputesNewestFirstAndPaged(t *testing.T) {
+	e := newEnv()
+	ds := seedDisputes(t, e, "inv_1", "inv_2", "inv_3")
+	ctx := ctxAs("usr_v", "r")
+
+	p, err := e.svc.ListDisputes(ctx, app.ListInput{Limit: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(ids(p), ","); got != ds[2].ID+","+ds[1].ID || !p.HasMore {
+		t.Fatalf("page 1 = %s more=%v, want %s,%s more", got, p.HasMore, ds[2].ID, ds[1].ID)
+	}
+	last := p.Items[len(p.Items)-1]
+	p, err = e.svc.ListDisputes(ctx, app.ListInput{Limit: 2, Keyset: ports.Keyset{BeforeCreatedAt: last.CreatedAt, BeforeID: last.ID}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(ids(p), ","); got != ds[0].ID || p.HasMore {
+		t.Fatalf("page 2 = %s more=%v, want %s and no more", got, p.HasMore, ds[0].ID)
+	}
+}
+
+func TestListDisputesSameInstantBreaksTieByID(t *testing.T) {
+	e := newEnv() // the clock never moves: all three share created_at
+	a, b, c := open(t, e, "inv_1"), open(t, e, "inv_2"), open(t, e, "inv_3")
+	p, err := e.svc.ListDisputes(ctxAs("u", "r"), app.ListInput{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(ids(p), ","); got != c.ID+","+b.ID+","+a.ID {
+		t.Fatalf("order = %s, want id descending %s,%s,%s", got, c.ID, b.ID, a.ID)
+	}
+}
+
+func TestListDisputesStateFilter(t *testing.T) {
+	e := newEnv()
+	ds := seedDisputes(t, e, "inv_1", "inv_2", "inv_3")
+	ctx := ctxAs("usr_fin", "r")
+	if _, err := e.svc.StartReview(ctx, ds[1].ID); err != nil {
+		t.Fatal(err)
+	}
+	for state, want := range map[string]string{"open": ds[2].ID + "," + ds[0].ID, "under_review": ds[1].ID, "resolved": ""} {
+		p, err := e.svc.ListDisputes(ctx, app.ListInput{State: state})
+		if err != nil {
+			t.Fatalf("%s: %v", state, err)
+		}
+		if got := strings.Join(ids(p), ","); got != want {
+			t.Errorf("state %s = %q, want %q", state, got, want)
+		}
+	}
+	p, err := e.svc.ListDisputes(ctx, app.ListInput{})
+	if err != nil || len(p.Items) != 3 {
+		t.Fatalf("no filter = %d items, %v", len(p.Items), err)
+	}
+}
+
+func TestListDisputesRejectsUnknownState(t *testing.T) {
+	e := newEnv()
+	_, err := e.svc.ListDisputes(ctxAs("u", "r"), app.ListInput{State: "closed"})
+	wantErr(t, err, errx.KindInvalid, app.CodeInvalidInput)
+	if ae, _ := errx.As(err); ae.Status() != 400 {
+		t.Fatalf("status = %d, want 400", ae.Status())
+	}
+}
+
+func TestListDisputesIsTenantScoped(t *testing.T) {
+	e := newEnv()
+	seedDisputes(t, e, "inv_1")
+	other := reqctx.WithTenantID(context.Background(), "ten_2")
+	p, err := e.svc.ListDisputes(other, app.ListInput{})
+	if err != nil || len(p.Items) != 0 {
+		t.Fatalf("other tenant sees %d disputes, %v", len(p.Items), err)
+	}
+	_, err = e.svc.ListDisputes(context.Background(), app.ListInput{})
+	wantErr(t, err, errx.KindInvalid, app.CodeInvalidInput)
+}

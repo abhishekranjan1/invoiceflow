@@ -56,3 +56,16 @@ func ToStatusResponse(s app.Status) StatusResponse {
 
 // ETag is the entity tag of a dispute: its version, quoted as HTTP requires.
 func ETag(d *domain.Dispute) string { return `"` + strconv.Itoa(d.Version) + `"` }
+
+// ToDisputeList maps a page; the cursor is built from the last item when more remain.
+func ToDisputeList(p app.Page) DisputeListResponse {
+	out := DisputeListResponse{Items: make([]DisputeResponse, len(p.Items))}
+	for i, d := range p.Items {
+		out.Items[i] = ToDisputeResponse(d)
+	}
+	if p.HasMore && len(p.Items) > 0 {
+		last := p.Items[len(p.Items)-1]
+		out.NextCursor = EncodeCursor(last.CreatedAt, last.ID)
+	}
+	return out
+}

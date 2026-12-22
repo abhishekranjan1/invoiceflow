@@ -402,3 +402,113 @@ func TestClockRejectsBadBodies(t *testing.T) {
 }
 
 func tenantCtx() context.Context { return reqctx.WithTenantID(context.Background(), "ten_1") }
+
+type reminderItem struct {
+	ID        string `json:"id"`
+	InvoiceID string `json:"invoice_id"`
+	Step      int    `json:"step"`
+	DueAt     string `json:"due_at"`
+	State     string `json:"state"`
+}
+
+type reminderPage struct {
+	Items      []reminderItem `json:"items"`
+	NextCursor string         `json:"next_cursor"`
+}
+
+func TestRemindersListIsEmptyBeforeAnyPlan(t *testing.T) {
+	e := newEnv(t, false)
+	resp, body := e.do(t, http.MethodGet, "/v1/reminders", "viewer", "")
+	if resp.StatusCode != 200 || !strings.Contains(string(body), `"items":[]`) || strings.Contains(string(body), "next_cursor") {
+		t.Fatalf("empty list: %d %s", resp.StatusCode, body)
+	}
+}
+
+func TestRemindersListPagesLatestDueFirst(t *testing.T) {
+	e := newPagingEnv(t) // three invoices, three reminders each, step 1 of each is sending
+	var all []reminderItem
+	cursor := ""
+	for pages := 0; ; pages++ {
+		if pages > 5 {
+			t.Fatal("paging never ended")
+		}
+		path := "/v1/reminders?limit=4"
+		if cursor != "" {
+			path += "&cursor=" + cursor
+		}
+		resp, body := e.do(t, http.MethodGet, path, "collections_agent", "")
+		if resp.StatusCode != 200 {
+			t.Fatalf("status %d: %s", resp.StatusCode, body)
+		}
+		var p reminderPage
+		decode(t, body, &p)
+		all = append(all, p.Items...)
+		if p.NextCursor == "" {
+			break
+		}
+		if len(p.Items) != 4 {
+			t.Fatalf("a page with a next_cursor held %d items, want 4", len(p.Items))
+		}
+		cursor = p.NextCursor
+	}
+	if len(all) != 9 {
+		t.Fatalf("got %d reminders over all pages, want 9", len(all))
+	}
+	seen := map[string]bool{}
+	for i, r := range all {
+		if seen[r.ID] || r.InvoiceID == "" {
+			t.Fatalf("item %d = %+v: repeated or without an invoice_id", i, r)
+		}
+		seen[r.ID] = true
+		if i > 0 {
+			prev := all[i-1]
+			if r.DueAt > prev.DueAt || (r.DueAt == prev.DueAt && r.ID >= prev.ID) {
+				t.Fatalf("order broken between %+v and %+v", prev, r)
+			}
+		}
+	}
+	if all[0].Step != 3 || all[8].Step != 1 {
+		t.Fatalf("first %+v, last %+v: want step 3 first and step 1 last", all[0], all[8])
+	}
+}
+
+func TestRemindersListStateFilterAndRoles(t *testing.T) {
+	e := newPagingEnv(t)
+	for state, want := range map[string]int{"sending": 3, "scheduled": 6, "sent": 0, "failed": 0, "suppressed": 0} {
+		resp, body := e.do(t, http.MethodGet, "/v1/reminders?state="+state, "viewer", "")
+		var p reminderPage
+		decode(t, body, &p)
+		if resp.StatusCode != 200 || len(p.Items) != want {
+			t.Errorf("state %s: status %d, %d items, want %d (%s)", state, resp.StatusCode, len(p.Items), want, body)
+		}
+		for _, it := range p.Items {
+			if it.State != state {
+				t.Errorf("state %s returned %+v", state, it)
+			}
+		}
+	}
+	for _, roles := range []string{"viewer", "finance", "collections_agent", "admin"} {
+		if resp, body := e.do(t, http.MethodGet, "/v1/reminders", roles, ""); resp.StatusCode != 200 {
+			t.Errorf("%s: %d %s", roles, resp.StatusCode, body)
+		}
+	}
+	if resp, _ := e.do(t, http.MethodGet, "/v1/reminders", "intern", ""); resp.StatusCode != http.StatusForbidden {
+		t.Errorf("unknown role: %d, want 403", resp.StatusCode)
+	}
+	if resp, _ := e.do(t, http.MethodGet, "/v1/reminders", "", ""); resp.StatusCode != http.StatusUnauthorized {
+		t.Errorf("no principal: %d, want 401", resp.StatusCode)
+	}
+}
+
+func TestRemindersListQueryErrors(t *testing.T) {
+	e := newEnv(t, false)
+	for name, q := range map[string]string{
+		"bad state": "state=bogus", "limit 0": "limit=0", "limit 201": "limit=201", "limit text": "limit=x",
+		"cursor garbage": "cursor=%21%21", "cursor not ours": "cursor=MQ",
+	} {
+		resp, body := e.do(t, http.MethodGet, "/v1/reminders?"+q, "viewer", "")
+		if resp.StatusCode != http.StatusBadRequest {
+			t.Errorf("%s: status %d, want 400 (%s)", name, resp.StatusCode, body)
+		}
+	}
+}

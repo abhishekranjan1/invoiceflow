@@ -33,6 +33,27 @@ type DisputeRepo interface {
 	// Save inserts a new dispute or updates an existing one with its notes. It returns
 	// ErrActiveExists when a second active dispute would exist and ErrVersionConflict on a stale update.
 	Save(ctx context.Context, d *domain.Dispute) error
+	// List returns the tenant's disputes with their notes, newest first (created_at, then id,
+	// both descending), after the keyset when one is given. Limit is the most rows; zero or less
+	// means no limit.
+	List(ctx context.Context, tenantID string, f ListFilter) ([]*domain.Dispute, error)
+}
+
+// Keyset is the position after which a list continues: rows strictly older than
+// (BeforeCreatedAt, BeforeID) in the newest-first order. The zero value means "from the start".
+type Keyset struct {
+	BeforeCreatedAt time.Time
+	BeforeID        string
+}
+
+// IsSet reports whether a cursor was given.
+func (k Keyset) IsSet() bool { return k.BeforeID != "" }
+
+// ListFilter selects disputes. An empty State means any.
+type ListFilter struct {
+	State domain.State
+	Keyset
+	Limit int
 }
 
 // AuditEntry is one append-only row of the audit trail (table dispute_audit).

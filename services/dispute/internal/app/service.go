@@ -225,3 +225,56 @@ func (s *Service) StatusOf(ctx context.Context, invoiceID string) (Status, error
 	}
 	return Status{InvoiceID: invoiceID, State: string(d.State), DisputeID: d.ID}, nil
 }
+
+// Paging limits for ListDisputes.
+const (
+	DefaultLimit = 50
+	MaxLimit     = 200
+)
+
+// ListInput filters and pages the dispute list. State is the wire string and is checked here;
+// the keyset comes from the decoded cursor. Limit 0 means DefaultLimit.
+type ListInput struct {
+	State string
+	ports.Keyset
+	Limit int
+}
+
+// Page is one page of disputes, newest first. HasMore means a next page exists: build the cursor
+// from the last item.
+type Page struct {
+	Items   []*domain.Dispute
+	HasMore bool
+}
+
+// ListDisputes returns a page of the tenant's disputes, newest first. An unknown state is a 400.
+func (s *Service) ListDisputes(ctx context.Context, in ListInput) (Page, error) {
+	tenant, err := tenantOf(ctx)
+	if err != nil {
+		return Page{}, err
+	}
+	f := ports.ListFilter{Keyset: in.Keyset}
+	switch st := domain.State(in.State); st {
+	case "":
+	case domain.StateOpen, domain.StateUnderReview, domain.StateResolved:
+		f.State = st
+	default:
+		return Page{}, errx.NewInvalid(CodeInvalidInput, "state must be open, under_review or resolved",
+			errx.FieldError{Field: "state", Code: "invalid_value", Message: "must be open, under_review or resolved"}).WithStatus(400)
+	}
+	limit := in.Limit
+	if limit <= 0 {
+		limit = DefaultLimit
+	}
+	limit = min(limit, MaxLimit)
+	f.Limit = limit + 1 // one look-ahead row says whether a next page exists
+	rows, err := s.d.Repo.List(ctx, tenant, f)
+	if err != nil {
+		return Page{}, mapErr(err)
+	}
+	more := len(rows) > limit
+	if more {
+		rows = rows[:limit]
+	}
+	return Page{Items: rows, HasMore: more}, nil
+}

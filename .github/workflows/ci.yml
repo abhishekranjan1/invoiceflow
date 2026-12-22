@@ -3,6 +3,7 @@ name: ci
 on:
   push:
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -38,7 +39,7 @@ jobs:
         run: make up
       - name: wait for healthy services
         run: |
-          for i in $(seq 1 60); do
+          for _ in $(seq 1 60); do
             states="$(docker ps --filter label=com.docker.compose.project=invoiceflow --format '{{.Status}}')"
             if [ -n "$states" ] && ! echo "$states" | grep -Eq 'starting|unhealthy'; then exit 0; fi
             sleep 5
@@ -49,3 +50,188 @@ jobs:
       - name: stop stack
         if: always()
         run: make down
+
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      # A report, not a gate: findings are listed in the log and the job stays green.
+      - name: npm audit (production dependencies, report only)
+        continue-on-error: true
+        run: npm audit --omit=dev
+
+  gosec:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: gosec
+        run: go run github.com/securego/gosec/v2/cmd/gosec@v2.22.0 -quiet -exclude-dir=web ./...
+
+  gitleaks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: gitleaks (full history)
+        run: |
+          docker run --rm -v "$PWD:/repo" -w /repo zricethezav/gitleaks:v8.21.2 \
+            detect --source /repo --no-banner --redact --verbose
+
+  k8s-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: kustomize build, kubeconform, policy checks
+        run: make k8s-check
+
+  # Builds each image once, scans exactly that image, and on main pushes that same image to GHCR.
+  # Promotion later is by digest (deploy.yml); nothing is rebuilt per environment.
+  images:
+    needs: [test, web, gosec, gitleaks, k8s-check]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write  # used only by the push steps, which run on main pushes only
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [gateway, invoice, dispute, collections, notification, web]
+    env:
+      PUSH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: image name
+        id: name
+        run: |
+          owner="$(echo "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')"
+          echo "ref=ghcr.io/${owner}/invoiceflow-${{ matrix.image }}" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v3
+      - name: web build values (public, baked into the bundle)
+        if: matrix.image == 'web'
+        run: |
+          # On main the repository variables are required: an image with placeholder identity
+          # settings must never be promoted. Elsewhere the build is only a check.
+          if [ "$PUSH" = "true" ]; then
+            for v in VITE_API_BASE_URL VITE_OIDC_AUTHORITY VITE_OIDC_CLIENT_ID VITE_OIDC_REDIRECT_URI; do
+              if [ -z "${!v:-}" ]; then echo "repository variable $v is required to publish the web image"; exit 1; fi
+            done
+          fi
+        env:
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
+          VITE_OIDC_AUTHORITY: ${{ vars.VITE_OIDC_AUTHORITY }}
+          VITE_OIDC_CLIENT_ID: ${{ vars.VITE_OIDC_CLIENT_ID }}
+          VITE_OIDC_REDIRECT_URI: ${{ vars.VITE_OIDC_REDIRECT_URI }}
+      - name: build (service)
+        if: matrix.image != 'web'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/docker/Dockerfile.service
+          build-args: SERVICE=${{ matrix.image }}
+          tags: ${{ steps.name.outputs.ref }}:${{ github.sha }}
+          load: true
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+      - name: build (web)
+        if: matrix.image == 'web'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/docker/Dockerfile.web
+          build-args: |
+            VITE_API_BASE_URL=${{ vars.VITE_API_BASE_URL || 'https://api.invalid' }}
+            VITE_OIDC_AUTHORITY=${{ vars.VITE_OIDC_AUTHORITY || 'https://idp.invalid' }}
+            VITE_OIDC_CLIENT_ID=${{ vars.VITE_OIDC_CLIENT_ID || 'invoiceflow-spa' }}
+            VITE_OIDC_REDIRECT_URI=${{ vars.VITE_OIDC_REDIRECT_URI || 'https://app.invalid/auth/callback' }}
+            VITE_OIDC_POST_LOGOUT_REDIRECT_URI=${{ vars.VITE_OIDC_POST_LOGOUT_REDIRECT_URI }}
+            VITE_OIDC_SCOPE=${{ vars.VITE_OIDC_SCOPE || 'openid profile email' }}
+            VITE_OTEL_EXPORTER_OTLP_ENDPOINT=${{ vars.VITE_OTEL_EXPORTER_OTLP_ENDPOINT }}
+          tags: ${{ steps.name.outputs.ref }}:${{ github.sha }}
+          load: true
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,mode=max,scope=web
+      - name: Trivy scan (fails on fixed HIGH or CRITICAL vulnerabilities)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ${{ steps.name.outputs.ref }}:${{ github.sha }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          vuln-type: os,library
+      - name: SBOM (CycloneDX)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ${{ steps.name.outputs.ref }}:${{ github.sha }}
+          format: cyclonedx
+          output: sbom-${{ matrix.image }}.cdx.json
+          exit-code: "0"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sbom-${{ matrix.image }}
+          path: sbom-${{ matrix.image }}.cdx.json
+          retention-days: 90
+      - name: log in to GHCR
+        if: env.PUSH == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: push the scanned image and record its digest
+        if: env.PUSH == 'true'
+        run: |
+          ref="${{ steps.name.outputs.ref }}:${{ github.sha }}"
+          out="$(docker push "$ref")"
+          echo "$out"
+          digest="$(echo "$out" | sed -n 's/.*digest: \(sha256:[0-9a-f]\{64\}\).*/\1/p' | tail -1)"
+          test -n "$digest" || { echo "could not read the pushed digest"; exit 1; }
+          mkdir -p digests
+          printf '{"image":"%s","name":"%s","digest":"%s","sha":"%s"}\n' \
+            "${{ steps.name.outputs.ref }}" "${{ matrix.image }}" "$digest" "${{ github.sha }}" > "digests/${{ matrix.image }}.json"
+      - uses: actions/upload-artifact@v4
+        if: env.PUSH == 'true'
+        with:
+          name: digest-${{ matrix.image }}
+          path: digests/${{ matrix.image }}.json
+          retention-days: 90
+
+  # Main pushes only: one file listing the digest of every image built from this commit.
+  digests:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: images
+    runs-on: ubuntu-latest
+    outputs:
+      digests: ${{ steps.merge.outputs.digests }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: digest-*
+          path: digests
+          merge-multiple: true
+      - id: merge
+        run: |
+          jq -s . digests/*.json | tee image-digests.json
+          echo "digests=$(jq -c . image-digests.json)" >> "$GITHUB_OUTPUT"
+          test "$(jq length image-digests.json)" -eq 6
+      - uses: actions/upload-artifact@v4
+        with:
+          name: image-digests
+          path: image-digests.json
+          retention-days: 90

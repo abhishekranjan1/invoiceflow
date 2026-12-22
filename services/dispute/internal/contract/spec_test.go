@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -48,6 +49,7 @@ func TestSpecOperations(t *testing.T) {
 	}
 	sort.Strings(got)
 	want := []string{
+		"GET /v1/disputes",
 		"GET /v1/disputes/{dispute_id}",
 		"GET /v1/invoices/{invoice_id}/dispute-status",
 		"POST /v1/disputes/{dispute_id}/notes",
@@ -130,4 +132,55 @@ func TestStatusStatesAndOutcomes(t *testing.T) {
 			t.Errorf("schema %s missing", name)
 		}
 	}
+}
+
+func TestListDisputesContract(t *testing.T) {
+	doc := loadSpec(t)
+	op := doc.Paths.Find("/v1/disputes").Get
+	if op == nil || op.OperationID != "listDisputes" {
+		t.Fatalf("GET /v1/disputes = %+v", op)
+	}
+	params := map[string]*openapi3.Parameter{}
+	for _, p := range op.Parameters {
+		params[p.Value.Name] = p.Value
+	}
+	for _, n := range []string{"state", "cursor", "limit"} {
+		if params[n] == nil || params[n].In != "query" || params[n].Required {
+			t.Errorf("query parameter %s missing or required", n)
+		}
+	}
+	var states []string
+	for _, v := range params["state"].Schema.Value.Enum {
+		states = append(states, v.(string))
+	}
+	if g := strings.Join(states, ","); g != "open,under_review,resolved" {
+		t.Errorf("state filter = %s", g)
+	}
+	for _, code := range []string{"200", "400", "401", "403", "422"} {
+		if op.Responses.Status(mustAtoi(t, code)) == nil {
+			t.Errorf("response %s missing", code)
+		}
+	}
+	list := doc.Components.Schemas["DisputeList"]
+	if list == nil {
+		t.Fatal("schema DisputeList missing")
+	}
+	if items := list.Value.Properties["items"]; items == nil || items.Value.Items.Ref != "#/components/schemas/Dispute" {
+		t.Error("DisputeList.items must be an array of Dispute")
+	}
+	if list.Value.Properties["next_cursor"] == nil {
+		t.Error("DisputeList lacks next_cursor")
+	}
+	if len(list.Value.Required) != 1 || list.Value.Required[0] != "items" {
+		t.Errorf("DisputeList required = %v, want [items]", list.Value.Required)
+	}
+}
+
+func mustAtoi(t *testing.T, s string) int {
+	t.Helper()
+	n, err := strconv.Atoi(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n
 }

@@ -1,0 +1,72 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: invoiceflow-production
+
+resources:
+  - ../../base
+  - namespace.yaml
+
+# Images are referenced by DIGEST. The digest below is a NON-DEPLOYABLE placeholder (all zeros): the
+# deploy workflow replaces every entry with `kustomize edit set image invoiceflow/<name>=<repo>@sha256:<digest>`
+# from the digests the build recorded. Never edit a digest by hand and never use a tag here.
+images:
+  - name: invoiceflow/gateway
+    newName: ghcr.io/owner-placeholder/invoiceflow-gateway
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  - name: invoiceflow/invoice
+    newName: ghcr.io/owner-placeholder/invoiceflow-invoice
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  - name: invoiceflow/dispute
+    newName: ghcr.io/owner-placeholder/invoiceflow-dispute
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  - name: invoiceflow/collections
+    newName: ghcr.io/owner-placeholder/invoiceflow-collections
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  - name: invoiceflow/notification
+    newName: ghcr.io/owner-placeholder/invoiceflow-notification
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  - name: invoiceflow/web
+    newName: ghcr.io/owner-placeholder/invoiceflow-web
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+
+# Gateway has no replicas here: its HorizontalPodAutoscaler (hpa-gateway.yaml) owns the count.
+replicas:
+  - {name: invoice, count: 3}
+  - {name: dispute, count: 3}
+  - {name: collections, count: 3}
+  - {name: notification, count: 3}
+  - {name: web, count: 3}
+
+configMapGenerator:
+  - name: invoiceflow-common
+    behavior: merge
+    literals:
+      - ENV=production
+      - LOG_LEVEL=info
+      # Feature-flag set name for this environment.
+      - FEATURE_FLAG_SET=production
+  - name: gateway-config
+    behavior: merge
+    literals:
+      # An external OIDC provider (Dex is for local use only). Replace the example values per environment.
+      - OIDC_ISSUER=https://idp.invoiceflow.example/
+      - OIDC_JWKS_URL=https://idp.invoiceflow.example/.well-known/jwks.json
+      - OIDC_AUDIENCE=invoiceflow-spa
+      - GATEWAY_CORS_ORIGINS=https://app.invoiceflow.example
+  - name: notification-config
+    behavior: merge
+    literals:
+      - NOTIFICATION_SMTP_ADDR=smtp.mail.svc.cluster.local:25
+      - NOTIFICATION_FROM=InvoiceFlow <billing@invoiceflow.example>
+  - name: web-config
+    behavior: replace
+    literals:
+      # Origins the browser may call: the gateway and the OIDC provider.
+      - CSP_CONNECT_SRC='self' https://api.invoiceflow.example https://idp.invoiceflow.example
+
+patches:
+  - path: ingress.yaml
+  - path: hpa-gateway.yaml
+  - path: resources.yaml
+  - path: pdb.yaml

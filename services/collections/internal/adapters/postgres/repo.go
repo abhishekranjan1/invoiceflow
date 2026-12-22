@@ -64,6 +64,15 @@ WHERE tenant_id = $1 AND id = $2`
 	sqlListForInvoice = `SELECT ` + reminderColumns + ` FROM reminders
 WHERE tenant_id = $1 AND invoice_id = $2 ORDER BY step`
 
+	// $2 is '' (any state); $3 says whether a keyset was given. The row-value compare matches the
+	// index reminders_list_idx. $6 is the page size, where zero or less means no limit.
+	sqlListReminders = `SELECT ` + reminderColumns + ` FROM reminders
+WHERE tenant_id = $1
+  AND ($2::text = '' OR state = $2)
+  AND (NOT $3::boolean OR (due_at, id) < ($4::timestamptz, $5::text))
+ORDER BY due_at DESC, id DESC
+LIMIT NULLIF(GREATEST($6::bigint, 0), 0)`
+
 	sqlGetPlan = `SELECT ` + planColumns + ` FROM reminder_plans WHERE tenant_id = $1 AND id = $2`
 
 	sqlSavePlan = `UPDATE reminder_plans
@@ -284,6 +293,28 @@ func (r *Repo) ListPlans(ctx context.Context, status domain.PlanStatus) ([]domai
 			return nil, err
 		}
 		out = append(out, planFromRow(x))
+	}
+	return out, rows.Err()
+}
+
+// ListReminders returns reminders across invoices, latest due first.
+func (r *Repo) ListReminders(ctx context.Context, f ports.ReminderFilter) ([]domain.Reminder, error) {
+	tid, err := tenant(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := r.querier(ctx).Query(ctx, sqlListReminders, tid, string(f.State), f.IsSet(), f.BeforeDueAt.UTC(), f.BeforeID, f.Limit)
+	if err != nil {
+		return nil, fmt.Errorf("collections: list reminders: %w", err)
+	}
+	defer rows.Close()
+	var out []domain.Reminder
+	for rows.Next() {
+		x, err := scanReminder(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, reminderFromRow(x))
 	}
 	return out, rows.Err()
 }

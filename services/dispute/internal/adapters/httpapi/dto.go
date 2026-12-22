@@ -59,3 +59,10 @@ type StatusResponse struct {
 	State     string `json:"state"`
 	DisputeID string `json:"dispute_id,omitempty"`
 }
+
+// DisputeListResponse is the DisputeList schema; Items is never null, NextCursor is absent on the
+// last page.
+type DisputeListResponse struct {
+	Items      []DisputeResponse `json:"items"`
+	NextCursor string            `json:"next_cursor,omitempty"`
+}

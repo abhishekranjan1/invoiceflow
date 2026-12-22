@@ -27,6 +27,7 @@ func NewRouter(d Deps) http.Handler {
 	mux.Handle("POST /v1/admin/reminder-runs", httpx.Chain(httpx.Wrap(h.startRun), admin))
 	mux.Handle("PUT /v1/admin/clock", httpx.Chain(httpx.Wrap(h.setClock), admin))
 	mux.Handle("GET /v1/invoices/{invoice_id}/reminders", httpx.Chain(httpx.Wrap(h.listInvoiceReminders), readers))
+	mux.Handle("GET /v1/reminders", httpx.Chain(httpx.Wrap(h.listReminders), readers))
 	mux.Handle("GET /v1/reminder-plans", httpx.Chain(httpx.Wrap(h.listPlans), readers))
 
 	return authx.Authenticate(d.Auth)(mux)

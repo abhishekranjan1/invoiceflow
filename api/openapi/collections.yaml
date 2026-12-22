@@ -34,6 +34,32 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '500': { $ref: '#/components/responses/Internal' }
         '503': { $ref: '#/components/responses/Unavailable' }
+  /v1/reminders:
+    get:
+      operationId: listReminders
+      tags: [reminders]
+      summary: List reminders across invoices, latest due first
+      description: >
+        Ordered by due_at descending, then id descending. Pass next_cursor back as cursor for the next
+        page; it is absent on the last page.
+      parameters:
+        - name: state
+          in: query
+          description: Only reminders in this state.
+          schema: { $ref: '#/components/schemas/ReminderState' }
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: A page of reminders
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReminderPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/Unavailable' }
   /v1/reminder-plans:
     get:
       operationId: listReminderPlans
@@ -199,6 +225,24 @@ components:
         items:
           type: array
           items: { $ref: '#/components/schemas/Reminder' }
+    ReminderItem:
+      description: A reminder together with the invoice it belongs to.
+      allOf:
+        - $ref: '#/components/schemas/Reminder'
+        - type: object
+          required: [invoice_id]
+          properties:
+            invoice_id: { $ref: '#/components/schemas/InvoiceId' }
+    ReminderPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/ReminderItem' }
+        next_cursor:
+          type: string
+          description: Absent on the last page.
     Plan:
       type: object
       required: [id, invoice_id, status, next_step]

@@ -27,7 +27,7 @@ func TestFilesAreEmbeddedAsPairs(t *testing.T) {
 		names = append(names, e.Name())
 	}
 	sort.Strings(names)
-	want := "0001_init.down.sql,0001_init.up.sql,0002_outbox.down.sql,0002_outbox.up.sql"
+	want := "0001_init.down.sql,0001_init.up.sql,0002_outbox.down.sql,0002_outbox.up.sql,0003_list_order.down.sql,0003_list_order.up.sql"
 	if got := strings.Join(names, ","); got != want {
 		t.Fatalf("embedded files = %s, want %s", got, want)
 	}
@@ -118,5 +118,18 @@ func TestOutboxMigrationMatchesPlatformTable(t *testing.T) {
 	}
 	if !strings.Contains(up, "processed_at") {
 		t.Error("processed_events lacks processed_at")
+	}
+}
+
+func TestListOrderIndexIsAdditive(t *testing.T) {
+	up, down := read(t, "0003_list_order.up.sql"), read(t, "0003_list_order.down.sql")
+	if !regexp.MustCompile(`(?is)CREATE INDEX disputes_by_created\s+ON disputes\s*\(\s*tenant_id\s*,\s*created_at DESC\s*,\s*id DESC\s*\)`).MatchString(up) {
+		t.Error("index disputes_by_created on (tenant_id, created_at DESC, id DESC) missing")
+	}
+	if regexp.MustCompile(`(?i)\b(DROP|ALTER|UPDATE|DELETE)\b`).MatchString(up) {
+		t.Error("an expand-only migration must not drop, alter or rewrite anything")
+	}
+	if !regexp.MustCompile(`(?i)DROP INDEX\s+(IF EXISTS\s+)?disputes_by_created\b`).MatchString(down) {
+		t.Error("down does not drop disputes_by_created")
 	}
 }

@@ -57,6 +57,13 @@ func testStore(t *testing.T) (*Store, *pgxpool.Pool) {
 	if _, err := pool.Exec(ctx, string(up)); err != nil {
 		t.Fatalf("apply migration: %v", err)
 	}
+	order, err := migrations.FS.ReadFile("0003_list_order.up.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, string(order)); err != nil {
+		t.Fatalf("apply list-order migration: %v", err)
+	}
 	return New(pool), pool
 }
 
@@ -238,5 +245,82 @@ func TestIntegrationAuditAppendOnly(t *testing.T) {
 	}
 	if _, err := pool.Exec(ctx, "UPDATE dispute_audit SET actor = 'x'"); err == nil {
 		t.Fatal("the audit trail must refuse updates")
+	}
+}
+
+func listIDs(t *testing.T, s *Store, tenant string, f ports.ListFilter) string {
+	t.Helper()
+	got, err := s.List(context.Background(), tenant, f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out string
+	for i, d := range got {
+		if i > 0 {
+			out += ","
+		}
+		out += d.ID
+	}
+	return out
+}
+
+func TestIntegrationListNewestFirstWithKeysetAndFilter(t *testing.T) {
+	s, _ := testStore(t)
+	ctx := context.Background()
+	// dsp_a and dsp_b share a created_at, so the id breaks the tie (descending).
+	for i, c := range []struct {
+		id, inv string
+		min     int
+	}{{"dsp_a", "inv_1", 0}, {"dsp_b", "inv_2", 0}, {"dsp_c", "inv_3", 5}} {
+		d := newDispute(c.id, "t1", c.inv)
+		d.CreatedAt = t0.Add(time.Duration(c.min) * time.Minute)
+		d.UpdatedAt = d.CreatedAt
+		if err := s.Save(ctx, d); err != nil {
+			t.Fatalf("save %d: %v", i, err)
+		}
+	}
+	if err := s.Save(ctx, newDispute("dsp_x", "t2", "inv_1")); err != nil {
+		t.Fatal(err)
+	}
+	if got := listIDs(t, s, "t1", ports.ListFilter{}); got != "dsp_c,dsp_b,dsp_a" {
+		t.Fatalf("order = %s", got)
+	}
+	// keyset: continue after dsp_c, then after dsp_b (same instant as dsp_a)
+	if got := listIDs(t, s, "t1", ports.ListFilter{Keyset: ports.Keyset{BeforeCreatedAt: t0.Add(5 * time.Minute), BeforeID: "dsp_c"}}); got != "dsp_b,dsp_a" {
+		t.Fatalf("after dsp_c = %s", got)
+	}
+	if got := listIDs(t, s, "t1", ports.ListFilter{Keyset: ports.Keyset{BeforeCreatedAt: t0, BeforeID: "dsp_b"}, Limit: 1}); got != "dsp_a" {
+		t.Fatalf("after dsp_b = %s", got)
+	}
+	if got := listIDs(t, s, "t1", ports.ListFilter{Limit: 2}); got != "dsp_c,dsp_b" {
+		t.Fatalf("limit 2 = %s", got)
+	}
+	// state filter and notes
+	b, err := s.Get(ctx, "t1", "dsp_b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.AddNote("nte_1", "u1", "called", t0); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.StartReview("u1", t0); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Save(ctx, b); err != nil {
+		t.Fatal(err)
+	}
+	if got := listIDs(t, s, "t1", ports.ListFilter{State: domain.StateUnderReview}); got != "dsp_b" {
+		t.Fatalf("under_review = %s", got)
+	}
+	rows, err := s.List(ctx, "t1", ports.ListFilter{State: domain.StateUnderReview})
+	if err != nil || len(rows) != 1 || len(rows[0].Notes) != 1 || rows[0].Notes[0].Text != "called" {
+		t.Fatalf("listed notes = %+v, %v", rows, err)
+	}
+	// tenant isolation
+	if got := listIDs(t, s, "t2", ports.ListFilter{}); got != "dsp_x" {
+		t.Fatalf("t2 sees %s", got)
+	}
+	if got := listIDs(t, s, "nobody", ports.ListFilter{}); got != "" {
+		t.Fatalf("unknown tenant sees %s", got)
 	}
 }

@@ -200,6 +200,32 @@ func (m *Memory) ListPlans(_ context.Context, status domain.PlanStatus) ([]domai
 	return out, nil
 }
 
+// ListReminders implements ports.PlanRepo: latest due first, then id descending, after the keyset.
+func (m *Memory) ListReminders(_ context.Context, f ports.ReminderFilter) ([]domain.Reminder, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []domain.Reminder
+	for _, r := range m.reminders {
+		if f.State != "" && r.State != f.State {
+			continue
+		}
+		if f.IsSet() && !(r.DueAt.Before(f.BeforeDueAt) || (r.DueAt.Equal(f.BeforeDueAt) && r.ID < f.BeforeID)) {
+			continue
+		}
+		out = append(out, r)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if !out[i].DueAt.Equal(out[j].DueAt) {
+			return out[i].DueAt.After(out[j].DueAt)
+		}
+		return out[i].ID > out[j].ID
+	})
+	if f.Limit > 0 && len(out) > f.Limit {
+		out = out[:f.Limit]
+	}
+	return out, nil
+}
+
 // RecordSend implements ports.EventRecorder.
 func (m *Memory) RecordSend(_ context.Context, cmd ports.SendReminderCommand) error {
 	m.mu.Lock()

@@ -1,0 +1,177 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: collections
+  labels:
+    app.kubernetes.io/name: collections
+    app.kubernetes.io/component: service
+    app.kubernetes.io/part-of: invoiceflow
+    invoiceflow.io/stage: pre-migrate
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: collections
+  labels:
+    app.kubernetes.io/name: collections
+    app.kubernetes.io/component: service
+    app.kubernetes.io/part-of: invoiceflow
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: collections
+  ports:
+    - {name: http, port: 8080, targetPort: http}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: collections
+  labels:
+    app.kubernetes.io/name: collections
+    app.kubernetes.io/component: service
+    app.kubernetes.io/part-of: invoiceflow
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: collections
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: collections
+        app.kubernetes.io/component: service
+        app.kubernetes.io/part-of: invoiceflow
+    spec:
+      serviceAccountName: collections
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 20
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: collections
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: collections
+      containers:
+        - name: app
+          image: invoiceflow/collections
+          ports:
+            - {name: http, containerPort: 8080}
+          envFrom:
+            - configMapRef: {name: invoiceflow-common}
+            - configMapRef: {name: collections-config}
+          env:
+            - name: COLLECTIONS_DATABASE_URL
+              valueFrom:
+                secretKeyRef: {name: collections-database, key: url}
+            - name: COLLECTIONS_NATS_URL
+              valueFrom:
+                secretKeyRef: {name: invoiceflow-nats, key: url}
+          startupProbe:
+            httpGet: {path: /startupz, port: http}
+            periodSeconds: 2
+            failureThreshold: 30
+          readinessProbe:
+            httpGet: {path: /readyz, port: http}
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet: {path: /livez, port: http}
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {cpu: 500m, memory: 256Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities:
+              drop: [ALL]
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: collections
+  labels:
+    app.kubernetes.io/name: collections
+    app.kubernetes.io/component: service
+    app.kubernetes.io/part-of: invoiceflow
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: collections
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: collections-migrate
+  labels:
+    app.kubernetes.io/name: collections-migrate
+    app.kubernetes.io/component: migrate
+    app.kubernetes.io/part-of: invoiceflow
+    invoiceflow.io/stage: pre-migrate
+spec:
+  backoffLimit: 2
+  activeDeadlineSeconds: 300
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: collections-migrate
+        app.kubernetes.io/component: migrate
+        app.kubernetes.io/part-of: invoiceflow
+    spec:
+      serviceAccountName: collections
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: migrate
+          image: invoiceflow/collections
+          args: ["migrate"]
+          env:
+            - name: COLLECTIONS_DATABASE_URL
+              valueFrom:
+                secretKeyRef: {name: collections-database, key: url}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {cpu: 500m, memory: 256Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities:
+              drop: [ALL]

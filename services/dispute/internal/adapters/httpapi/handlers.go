@@ -3,16 +3,26 @@ package httpapi
 import (
 	"context"
 	"net/http"
+	"net/url"
+	"strconv"
 
+	"github.com/abhishekranjan1/invoiceflow/pkg/platform/errx"
 	"github.com/abhishekranjan1/invoiceflow/pkg/platform/httpx"
 	"github.com/abhishekranjan1/invoiceflow/services/dispute/internal/app"
 	"github.com/abhishekranjan1/invoiceflow/services/dispute/internal/domain"
+	"github.com/abhishekranjan1/invoiceflow/services/dispute/internal/ports"
 )
+
+// CodeInvalidLimit is the stable error code for a limit outside 1..maxLimit.
+const CodeInvalidLimit = "request.invalid_limit"
+
+const maxLimit = 200
 
 // service is the part of app.Service the handlers use.
 type service interface {
 	OpenDispute(ctx context.Context, in app.OpenInput) (*domain.Dispute, error)
 	GetDispute(ctx context.Context, id string) (*domain.Dispute, error)
+	ListDisputes(ctx context.Context, in app.ListInput) (app.Page, error)
 	AddNote(ctx context.Context, id, text string) (*domain.Dispute, error)
 	StartReview(ctx context.Context, id string) (*domain.Dispute, error)
 	Resolve(ctx context.Context, in app.ResolveInput) (*domain.Dispute, error)
@@ -90,4 +100,49 @@ func (h *handlers) status(w http.ResponseWriter, r *http.Request) error {
 		st.State = "none"
 	}
 	return httpx.WriteJSON(w, http.StatusOK, ToStatusResponse(st))
+}
+
+func (h *handlers) list(w http.ResponseWriter, r *http.Request) error {
+	q := r.URL.Query()
+	limit, err := parseLimit(q)
+	if err != nil {
+		return err
+	}
+	ks, err := parseKeyset(q)
+	if err != nil {
+		return err
+	}
+	page, err := h.svc.ListDisputes(r.Context(), app.ListInput{State: q.Get("state"), Keyset: ks, Limit: limit})
+	if err != nil {
+		return err
+	}
+	return httpx.WriteJSON(w, http.StatusOK, ToDisputeList(page))
+}
+
+// parseLimit reads ?limit: absent means the service default (0); anything but a whole number in
+// 1..maxLimit is request.invalid_limit (422).
+func parseLimit(q url.Values) (int, error) {
+	raw := q.Get("limit")
+	if raw == "" {
+		return 0, nil
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n < 1 || n > maxLimit {
+		return 0, errx.NewInvalid(CodeInvalidLimit, "limit must be a whole number from 1 to 200",
+			errx.FieldError{Field: "limit", Code: "out_of_range", Message: "must be between 1 and 200"})
+	}
+	return n, nil
+}
+
+// parseKeyset decodes ?cursor; absent means from the start.
+func parseKeyset(q url.Values) (ports.Keyset, error) {
+	raw := q.Get("cursor")
+	if raw == "" {
+		return ports.Keyset{}, nil
+	}
+	at, id, err := DecodeCursor(raw)
+	if err != nil {
+		return ports.Keyset{}, err
+	}
+	return ports.Keyset{BeforeCreatedAt: at, BeforeID: id}, nil
 }

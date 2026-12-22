@@ -67,3 +67,16 @@ The fix is one new policy in `services/collections/internal/policy`, added in on
 
 `make test` runs the unit tests (no Docker). `make test-integration` runs the tests that need
 Postgres and NATS against the running stack, each package in its own scratch database.
+
+## Deploying
+
+Images are built once by CI and promoted by digest; the manifests are Kustomize (`deploy/k8s`: `base`,
+`overlays/staging`, `overlays/production`). No cluster is needed to check them: `make k8s-check` runs
+`kustomize build`, `kubeconform -strict` and the policy checks in `scripts/deploy/check-manifests.sh`.
+
+- [docs/runbooks/deploy.md](docs/runbooks/deploy.md): set up an environment, promote, schedule a window, verify, roll back.
+- [docs/runbooks/migrations.md](docs/runbooks/migrations.md): the gated migration Jobs and the expand/contract rule.
+- [docs/runbooks/incident-basics.md](docs/runbooks/incident-basics.md): find a request by id in Loki and its trace in Tempo.
+- [docs/runbooks/demo.md](docs/runbooks/demo.md): the eight-step demo, mapped to make targets and screens.
+- [docs/adr/](docs/adr/README.md): the architecture decisions taken so far.
+- Secrets are inputs, never in the repository; see `deploy/k8s/examples/secrets.example.yaml` (test-only, not applied).

@@ -20,6 +20,7 @@ type Service interface {
 	RunDue(ctx context.Context) (app.RunCounts, error)
 	ListForInvoice(ctx context.Context, invoiceID string) ([]domain.Reminder, error)
 	ListPlans(ctx context.Context, status domain.PlanStatus) ([]domain.Plan, error)
+	ListReminders(ctx context.Context, in app.ListRemindersInput) (app.ReminderPage, error)
 }
 
 // ClockControl sets the service clock. Only a settable fake clock implements it in practice
@@ -66,6 +67,29 @@ func (h *handlers) listInvoiceReminders(w http.ResponseWriter, r *http.Request) 
 		return err
 	}
 	return httpx.WriteJSON(w, http.StatusOK, toReminderListDTO(id, rs))
+}
+
+func (h *handlers) listReminders(w http.ResponseWriter, r *http.Request) error {
+	q := r.URL.Query()
+	state := domain.ReminderState(q.Get("state"))
+	switch state {
+	case "", domain.ReminderScheduled, domain.ReminderSending, domain.ReminderSent, domain.ReminderSuppressed, domain.ReminderFailed:
+	default:
+		return badRequest("request.invalid_state", "state must be scheduled, sending, sent, suppressed or failed")
+	}
+	limit, err := parseLimit(q.Get("limit"))
+	if err != nil {
+		return err
+	}
+	ks, err := parseReminderCursor(q.Get("cursor"))
+	if err != nil {
+		return err
+	}
+	page, err := h.svc.ListReminders(r.Context(), app.ListRemindersInput{State: state, Keyset: ks, Limit: limit})
+	if err != nil {
+		return err
+	}
+	return httpx.WriteJSON(w, http.StatusOK, toReminderPageDTO(page))
 }
 
 func (h *handlers) listPlans(w http.ResponseWriter, r *http.Request) error {

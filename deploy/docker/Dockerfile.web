@@ -1,0 +1,35 @@
+# The web UI image. Build from the repository root:
+#   docker build -f deploy/docker/Dockerfile.web \
+#     --build-arg VITE_API_BASE_URL=... --build-arg VITE_OIDC_AUTHORITY=... \
+#     --build-arg VITE_OIDC_CLIENT_ID=... --build-arg VITE_OIDC_REDIRECT_URI=... -t invoiceflow-web .
+#
+# The VITE_* build arguments are baked into the JavaScript bundle at build time (a static SPA has
+# no runtime configuration), so they must never hold secrets. Changing one means rebuilding.
+ARG NODE_VERSION=22
+ARG NGINX_VERSION=1.27
+
+FROM node:${NODE_VERSION}-alpine AS build
+WORKDIR /src/web
+COPY web/package.json web/package-lock.json ./
+RUN npm ci
+COPY web/ ./
+ARG VITE_API_BASE_URL
+ARG VITE_OIDC_AUTHORITY
+ARG VITE_OIDC_CLIENT_ID
+ARG VITE_OIDC_REDIRECT_URI
+ARG VITE_OIDC_POST_LOGOUT_REDIRECT_URI
+ARG VITE_OIDC_SCOPE
+ARG VITE_OTEL_EXPORTER_OTLP_ENDPOINT
+RUN test -n "${VITE_OIDC_AUTHORITY}" && test -n "${VITE_OIDC_CLIENT_ID}" && test -n "${VITE_OIDC_REDIRECT_URI}" \
+    || (echo "VITE_OIDC_AUTHORITY, VITE_OIDC_CLIENT_ID and VITE_OIDC_REDIRECT_URI build arguments are required" && exit 1)
+RUN npm run build
+
+FROM nginxinc/nginx-unprivileged:${NGINX_VERSION}-alpine
+# Origins the browser may call, for the Content-Security-Policy connect-src (set at run time).
+ENV CSP_CONNECT_SRC="'self'"
+# The image's entrypoint renders templates/*.template into conf.d at start (as the non-root user).
+COPY deploy/docker/nginx.conf /etc/nginx/templates/default.conf.template
+COPY --from=build /src/web/dist /usr/share/nginx/html
+USER 101
+EXPOSE 8080
+HEALTHCHECK --interval=10s --timeout=3s --retries=5 CMD wget -qO- http://127.0.0.1:8080/healthz || exit 1

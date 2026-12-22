@@ -18,7 +18,12 @@ COMPOSE_ARGS := $(foreach f,$(COMPOSE_FILES),-f $(f))
 ENV_FILE := $(if $(wildcard $(COMPOSE_DIR)/.env),$(COMPOSE_DIR)/.env,$(COMPOSE_DIR)/env.example)
 COMPOSE := docker compose --project-name invoiceflow --env-file $(ENV_FILE) $(COMPOSE_ARGS)
 
-.PHONY: up down test lint seed test-integration test-feature test-baseline demo-reset demo-check events-tail docker-test
+.PHONY: gateway-check up down test lint seed test-integration test-feature test-baseline demo-reset demo-check events-tail docker-test
+
+# The gateway's own tests (never ./..., which would touch other services).
+gateway-check:
+	$(GO) vet ./services/gateway/...
+	$(GO) test ./services/gateway/...
 
 up:
 	$(COMPOSE) up -d --build
@@ -64,3 +69,24 @@ events-tail:
 
 docker-test:
 	$(MAKE) test CONTAINER=1
+
+# Web UI (web/). Node 22 and npm are on the host.
+web-install:
+	cd web && npm ci
+
+web-test:
+	cd web && npm run lint && npm run typecheck && npm test
+
+web-build:
+	cd web && npm run build
+
+# Playwright against the live stack: needs the web container up and E2E_BASE_URL plus the
+# E2E_<ROLE>_EMAIL / E2E_<ROLE>_PASSWORD variables (see tests/e2e/helpers.ts).
+web-e2e:
+	cd tests/e2e && npm ci && npx playwright test
+.PHONY: web-install web-test web-build web-e2e
+
+# Kubernetes manifests (deploy/k8s): kustomize build, kubeconform -strict and policy checks, no cluster needed.
+k8s-check:
+	bash scripts/deploy/check-manifests.sh
+.PHONY: k8s-check
