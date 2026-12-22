@@ -174,7 +174,7 @@ jobs:
           cache-from: type=gha,scope=web
           cache-to: type=gha,mode=max,scope=web
       - name: Trivy scan (fails on fixed HIGH or CRITICAL vulnerabilities)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: ${{ steps.name.outputs.ref }}:${{ github.sha }}
           severity: HIGH,CRITICAL
@@ -182,7 +182,7 @@ jobs:
           exit-code: "1"
           vuln-type: os,library
       - name: SBOM (CycloneDX)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: ${{ steps.name.outputs.ref }}:${{ github.sha }}
           format: cyclonedx

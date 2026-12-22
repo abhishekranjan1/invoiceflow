@@ -13,7 +13,10 @@ set -a; . "$ENV_FILE"; set +a
 PG_CONTAINER="${PG_CONTAINER:-invoiceflow-postgres-1}"
 PG_PORT="${INVOICEFLOW_PG_PORT:-55433}"
 export NATS_URL="${NATS_URL:-nats://127.0.0.1:${INVOICEFLOW_NATS_PORT:-54222}}"
-GO_CMD="${GO_CMD:-scripts/go-container.sh go}"
+# Use a local Go when there is one (CI), else the container script (this project has no local Go).
+if [ -z "${GO_CMD:-}" ]; then
+  if command -v go >/dev/null 2>&1; then GO_CMD="go"; else GO_CMD="scripts/go-container.sh go"; fi
+fi
 
 psql_admin() { docker exec "$PG_CONTAINER" psql -U postgres -q -v ON_ERROR_STOP=1 "$@" 2>&1 | grep -v '^NOTICE' || true; }
 
