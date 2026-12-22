@@ -24,10 +24,10 @@ nats="${PROJECT}-nats-1"; pg="${PROJECT}-postgres-1"
 restore() { docker start "$nats" "$pg" >/dev/null 2>&1 || true; }
 trap restore EXIT
 
-wait_for() { # wait_for DESCRIPTION COMMAND...
-  local what="$1"; shift
+wait_for() { # wait_for DESCRIPTION CONDITION: the condition is a shell string, evaluated again on every try
+  local what="$1" cond="$2"
   local deadline=$((SECONDS + WAIT_SECONDS))
-  until "$@" >/dev/null 2>&1; do
+  until eval "$cond" >/dev/null 2>&1; do
     [ "$SECONDS" -lt "$deadline" ] || fail "timed out waiting for: $what"
     sleep 2
   done
@@ -58,10 +58,10 @@ mid="$(curl -s "${H[@]}" "$INVOICE_URL/v1/invoices/$inv_id" | sed -n -E 's/.*"ba
 [ "$mid" = "$before" ] || fail "the balance changed while the broker was down ($mid)"
 ok "invoice balance unchanged while the broker is down"
 docker start "$nats" >/dev/null
-wait_for "NATS healthy" healthy "$nats"
-wait_for "outbox drained" test "$(psql_in dispute "SELECT count(*) FROM outbox WHERE published_at IS NULL")" = 0
+wait_for "NATS healthy" 'healthy "$nats"'
+wait_for "outbox drained" '[ "$(psql_in dispute "SELECT count(*) FROM outbox WHERE published_at IS NULL")" = 0 ]'
 ok "outbox drained after the broker came back"
-wait_for "credit applied" test "$(curl -s "${H[@]}" "$INVOICE_URL/v1/invoices/$inv_id" | sed -n -E 's/.*"balance":\{"amount":([0-9]+).*/\1/p' | sed -n 1p)" = "$((before - 5000))"
+wait_for "credit applied" '[ "$(curl -s "${H[@]}" "$INVOICE_URL/v1/invoices/$inv_id" | sed -n -E "s/.*\"balance\":\{\"amount\":([0-9]+).*/\1/p" | sed -n 1p)" = "$((before - 5000))" ]'
 ok "the delayed event arrived: balance $before -> $((before - 5000))"
 
 echo "== Drill 2: database down"
@@ -79,9 +79,9 @@ printf '%s' "$body" | grep -qi 'application/problem+json' || fail "the 5xx was n
 printf '%s' "$body" | grep -q '"request_id"' || fail "the problem document has no request_id"
 ok "reads fail fast with a problem document and a request id"
 docker start "$pg" >/dev/null
-wait_for "Postgres healthy" healthy "$pg"
-wait_for "invoice ready again" test "$(code "$INVOICE_URL/readyz")" = 200
-wait_for "reads work again" test "$(code "${H[@]}" "$INVOICE_URL/v1/invoices/$inv_id")" = 200
+wait_for "Postgres healthy" 'healthy "$pg"'
+wait_for "invoice ready again" '[ "$(code "$INVOICE_URL/readyz")" = 200 ]'
+wait_for "reads work again" '[ "$(code "${H[@]}" "$INVOICE_URL/v1/invoices/$inv_id")" = 200 ]'
 ok "services recovered on their own, no restart"
 
 (cd "$root" && GO_NETWORK=host make demo-reset) >/dev/null 2>&1 || fail "final demo-reset failed"

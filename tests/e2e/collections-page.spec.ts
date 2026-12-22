@@ -34,11 +34,9 @@ test('run-now reports its counts, and the rows by state match the mail sent', as
   expect([planned, sent, suppressed, deferred].every(Number.isFinite)).toBe(true);
   expect(sent + suppressed + deferred).toBeLessThanOrEqual(Math.max(planned, sent + suppressed + deferred));
   // Wait for the mail, whichever run sent it.
-  let mails = 0;
   await expect.poll(async () => {
     const body = await (await request.get(`${mailpit}/api/v1/messages`)).json();
-    mails = body.total as number;
-    return mails;
+    return body.total as number;
   }, { timeout: 60_000 }).toBeGreaterThanOrEqual(1);
   await page.getByRole('link', { name: 'Invoices' }).click();
   await page.getByRole('link', { name: 'Collections' }).click();
@@ -49,8 +47,10 @@ test('run-now reports its counts, and the rows by state match the mail sent', as
     await page.getByTestId('reminder-filter').selectOption('');
     await page.getByTestId('reminder-filter').selectOption('sent');
     await page.waitForTimeout(500);
-    return page.getByTestId('reminder-row').count();
-  }, { timeout: 60_000 }).toBe(mails);
+    const rows = await page.getByTestId('reminder-row').count();
+    const body = await (await request.get(`${mailpit}/api/v1/messages`)).json();
+    return rows >= 1 && rows === (body.total as number);
+  }, { timeout: 60_000 }).toBe(true);
   await page.getByTestId('reminder-filter').selectOption('failed');
   await expect(page.getByTestId('empty')).toBeVisible();
 });
@@ -61,7 +61,8 @@ test('running again does not send the same reminder twice', async ({ page, reque
   await page.getByRole('link', { name: 'Collections' }).click();
   await page.getByTestId('run-now').click();
   await expect(page.getByTestId('run-result')).toBeVisible();
-  await page.waitForTimeout(3000);
+  // Let every mail of the first run land before counting.
+  await page.waitForTimeout(8000);
   const body = await (await request.get(`${mailpit}/api/v1/messages`)).json();
   const first = body.total as number;
   await page.getByTestId('run-now').click();
