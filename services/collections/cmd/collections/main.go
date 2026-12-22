@@ -19,6 +19,7 @@ import (
 	"github.com/abhishekranjan1/invoiceflow/pkg/platform/health"
 	"github.com/abhishekranjan1/invoiceflow/pkg/platform/inbox"
 	"github.com/abhishekranjan1/invoiceflow/pkg/platform/migrate"
+	"github.com/abhishekranjan1/invoiceflow/pkg/platform/otelx"
 	"github.com/abhishekranjan1/invoiceflow/pkg/platform/outbox"
 	"github.com/abhishekranjan1/invoiceflow/pkg/platform/server"
 	"github.com/abhishekranjan1/invoiceflow/services/collections/internal/adapters/clients/dispute"
@@ -94,8 +95,11 @@ func run(args []string) error {
 	disputes := dispute.New(dispute.Config{BaseURL: cfg.DisputeURL, UserID: cfg.PrincipalUser, TenantID: events.DefaultTenant})
 	repo := postgres.NewRepo(pool, txm)
 	uow := postgres.NewUnitOfWork(txm, repo, events.NewRecorderFactory(clk))
+	// The global meter provider is installed by server.Run; instruments made before it hand over.
+	metrics := otelx.GlobalMetrics()
 	svc, err := app.New(app.Deps{
-		Plans: repo, UoW: uow, Invoices: invoices,
+		Metrics: metrics,
+		Plans:   repo, UoW: uow, Invoices: invoices,
 		Policy: buildChain(clk, invoices, disputes, cfg.DisputeRecheck, hours),
 		Clock:  clk, Logger: slog.Default(),
 	}, app.Options{Ladder: ladder})
@@ -114,7 +118,11 @@ func run(args []string) error {
 	if err := events.NewConsumer(svc, inbox.NewPostgres(pool)).Subscribe(ctx, bus); err != nil {
 		return err
 	}
-	relay := outbox.NewRelay(outbox.NewPostgres(pool), bus, outbox.WithTx(txm))
+	setPending, err := metrics.GaugeSetter(outbox.MetricPending)
+	if err != nil {
+		return err
+	}
+	relay := outbox.NewRelay(outbox.NewPostgres(pool), bus, outbox.WithTx(txm), outbox.WithGauge(setPending))
 	go func() { _ = relay.Run(ctx) }()
 
 	runner := &Runner{Service: svc, Interval: cfg.RunInterval, Tenant: events.DefaultTenant, User: cfg.PrincipalUser}

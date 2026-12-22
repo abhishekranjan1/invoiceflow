@@ -42,12 +42,31 @@ make demo-check                                      # runs the three scripted d
 | What | Where |
 |---|---|
 | Invoice, dispute, collections, notification APIs | http://127.0.0.1:8081, 8082, 8083, 8084 (principal headers `X-Principal-User`, `X-Principal-Tenant`, `X-Principal-Roles`) |
+| Web app (sign in with a test user below) | http://localhost:3030 |
+| Gateway API (needs a token) | http://localhost:8080/api/v1/... |
+| Sign-in provider (Dex) | http://localhost:5556/dex |
 | Mail catcher (the reminders land here) | http://127.0.0.1:8025 |
 | Grafana (traces, metrics, logs) | http://127.0.0.1:3000 |
 | NATS monitoring | http://127.0.0.1:58222 |
 
 `make demo-reset` puts the data back to the starting point (two overdue invoices, one disputed).
 `make down` stops everything.
+
+## Test users
+
+Local test users for the web app, defined in `deploy/compose/dex/config.yaml`. They are test-only
+values for the local stack; never reuse them anywhere real.
+
+| User | Password | Role | Can do |
+|---|---|---|---|
+| `alex@invoiceflow.test` | `alex-local-test` | admin | everything, including "Run reminders now" |
+| `fiona@invoiceflow.test` | `fiona-local-test` | finance | record payments; open, review and resolve disputes |
+| `carl@invoiceflow.test` | `carl-local-test` | collections_agent | read only for now |
+| `vera@invoiceflow.test` | `vera-local-test` | viewer | read only |
+
+Open http://localhost:3030, click Sign in, and use one of the pairs above. The token is kept in
+memory only, so reloading the page signs you out. The demo data is Atlas Supply with INV-1041
+(overdue), INV-1042 (overdue, disputed) and INV-1039 (paid); `make demo-reset` restores it.
 
 ## The dispute pause
 

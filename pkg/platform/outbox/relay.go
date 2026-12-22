@@ -65,6 +65,9 @@ func WithRand(f func() float64) Option { return func(r *Relay) { r.rand = f } }
 // WithTx makes every batch run in one transaction, which is what keeps FOR UPDATE SKIP LOCKED locks.
 func WithTx(tx TxRunner) Option { return func(r *Relay) { r.tx = tx } }
 
+// MetricPending is the name of the pending-rows gauge services register for the relay.
+const MetricPending = "invoiceflow_outbox_pending"
+
 // WithGauge sets the function that receives the pending count after each poll
 // (the invoiceflow_outbox_pending metric).
 func WithGauge(f func(pending int)) Option { return func(r *Relay) { r.gauge = f } }

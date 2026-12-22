@@ -59,6 +59,9 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, NULLIF($8::text, ''), $9, $10, NULLIF($11::t
     resolved_at = $7, updated_at = $8, version = version + 1
 WHERE tenant_id = $1 AND id = $2 AND version = $9`
 
+	// Across all tenants on purpose: the gauge is a service-level figure.
+	sqlCountUnresolved = `SELECT count(*) FROM disputes WHERE state <> 'resolved'`
+
 	sqlDisputeExists = `SELECT EXISTS (SELECT 1 FROM disputes WHERE tenant_id = $1 AND id = $2)`
 
 	// Notes never change once written, so a repeated save skips the ones already stored.
@@ -189,6 +192,15 @@ func (s *Store) List(ctx context.Context, tenantID string, f ports.ListFilter) (
 		out[i] = toDispute(h, notes[h.ID])
 	}
 	return out, nil
+}
+
+// CountUnresolved implements ports.DisputeRepo.
+func (s *Store) CountUnresolved(ctx context.Context) (int64, error) {
+	var n int64
+	if err := s.q(ctx).QueryRow(ctx, sqlCountUnresolved).Scan(&n); err != nil {
+		return 0, fmt.Errorf("postgres: count unresolved disputes: %w", err)
+	}
+	return n, nil
 }
 
 // Save implements ports.DisputeRepo. The dispute and its notes are written in one transaction
