@@ -40,6 +40,9 @@ call() {
 # Step 1: reset the data.
 (cd "$root" && make demo-reset) >"$tmp/reset" 2>&1 || fail "make demo-reset failed: $(tail -n 1 "$tmp/reset")"
 ok "demo data reset"
+call DELETE "$MAILPIT_URL/api/v1/messages"
+[ "$HTTP_CODE" = 200 ] || fail "clearing the mail catcher answered $HTTP_CODE, want 200"
+ok "mail catcher cleared"
 
 # Step 2: put the clock inside business hours (12:00 UTC today) and start a reminder run.
 now="$(date -u +%Y-%m-%dT12:00:00Z)"

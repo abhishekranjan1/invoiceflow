@@ -19,6 +19,7 @@ func e3Rules(mails string) []string {
 	return []string{
 		rule("PUT", "/v1/admin/clock", "*", 200, json, "", `{"now":"x"}`),
 		rule("POST", "/v1/admin/reminder-runs", "*", 200, json, "", `{"planned":2}`),
+		rule("DELETE", "/api/v1/messages", "*", 200, json, "", `{}`),
 		rule("GET", "/api/v1/messages", "*", 200, json, "", mails),
 	}
 }
