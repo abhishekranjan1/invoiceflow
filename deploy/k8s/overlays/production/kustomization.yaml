@@ -4,61 +4,61 @@ kind: Kustomization
 namespace: invoiceflow-production
 
 resources:
-  - ../../base
-  - namespace.yaml
+- ../../base
+- namespace.yaml
 
 # Images are referenced by DIGEST. The digest below is a NON-DEPLOYABLE placeholder (all zeros): the
 # deploy workflow replaces every entry with `kustomize edit set image invoiceflow/<name>=<repo>@sha256:<digest>`
 # from the digests the build recorded. Never edit a digest by hand and never use a tag here.
 images:
-  - name: invoiceflow/gateway
-    newName: ghcr.io/owner-placeholder/invoiceflow-gateway
-    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
-  - name: invoiceflow/invoice
-    newName: ghcr.io/owner-placeholder/invoiceflow-invoice
-    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
-  - name: invoiceflow/dispute
-    newName: ghcr.io/owner-placeholder/invoiceflow-dispute
-    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
-  - name: invoiceflow/collections
-    newName: ghcr.io/owner-placeholder/invoiceflow-collections
-    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
-  - name: invoiceflow/notification
-    newName: ghcr.io/owner-placeholder/invoiceflow-notification
-    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
-  - name: invoiceflow/web
-    newName: ghcr.io/owner-placeholder/invoiceflow-web
-    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+- digest: sha256:b94a57bb108cd0a021d51313dd9d0e4fd4ee014d2b94953c16f1ed4490f50497
+  name: invoiceflow/collections
+  newName: ghcr.io/demo-apps-seer/invoiceflow-collections
+- digest: sha256:42134c1c9afc4148e9af235f409f90d0d363bf89b495c5308e060f437e1bc29b
+  name: invoiceflow/dispute
+  newName: ghcr.io/demo-apps-seer/invoiceflow-dispute
+- digest: sha256:cd9ddc80b015653d8874691bb6ec73cfd9409bc5c54119c72d03d9a36fa3a60d
+  name: invoiceflow/gateway
+  newName: ghcr.io/demo-apps-seer/invoiceflow-gateway
+- digest: sha256:209b3172c9713cd76746e7afec6d1e7b0b7d513b4371babb3ed42be931f94afd
+  name: invoiceflow/invoice
+  newName: ghcr.io/demo-apps-seer/invoiceflow-invoice
+- digest: sha256:fefbfc7d3ca0914c8dd3822b9d6f49687030f8bbf0bd9ffff2e53d047c6cd3f6
+  name: invoiceflow/notification
+  newName: ghcr.io/demo-apps-seer/invoiceflow-notification
+- digest: sha256:275ed28d0d699f0fce5a44dfa7e4de552a1394df449e8875c4ebf04b2a41c079
+  name: invoiceflow/web
+  newName: ghcr.io/demo-apps-seer/invoiceflow-web
 
-configMapGenerator:
-  - name: invoiceflow-common
-    behavior: merge
-    literals:
-      - ENV=production
-      - LOG_LEVEL=info
       # Feature-flag set name for this environment.
-      - FEATURE_FLAG_SET=production
-  - name: gateway-config
-    behavior: merge
-    literals:
-      - OIDC_ISSUER=https://idp.invoiceflow.digital
-      - OIDC_AUDIENCE=invoiceflow-spa
-      - GATEWAY_CORS_ORIGINS=https://app.invoiceflow.digital
-  - name: notification-config
-    behavior: merge
-    literals:
-      - NOTIFICATION_FROM=InvoiceFlow <billing@invoiceflow.digital>
-  - name: web-config
-    behavior: replace
-    literals:
       # Origins the browser may call: the gateway and the OIDC provider.
-      - CSP_CONNECT_SRC='self' https://api.invoiceflow.digital https://idp.invoiceflow.digital
       # Public values the container writes to /config.json for the UI (no secrets).
-      - WEB_API_BASE_URL=https://api.invoiceflow.digital
-      - WEB_OIDC_AUTHORITY=https://idp.invoiceflow.digital
-      - WEB_OIDC_CLIENT_ID=invoiceflow-spa
-      - WEB_OIDC_REDIRECT_URI=https://app.invoiceflow.digital/auth/callback
-      - WEB_OIDC_POST_LOGOUT_REDIRECT_URI=https://app.invoiceflow.digital/
+configMapGenerator:
+- behavior: merge
+  literals:
+  - ENV=production
+  - LOG_LEVEL=info
+  - FEATURE_FLAG_SET=production
+  name: invoiceflow-common
+- behavior: merge
+  literals:
+  - OIDC_ISSUER=https://idp.invoiceflow.digital
+  - OIDC_AUDIENCE=invoiceflow-spa
+  - GATEWAY_CORS_ORIGINS=https://app.invoiceflow.digital
+  name: gateway-config
+- behavior: merge
+  literals:
+  - NOTIFICATION_FROM=InvoiceFlow <billing@invoiceflow.digital>
+  name: notification-config
+- behavior: replace
+  literals:
+  - CSP_CONNECT_SRC='self' https://api.invoiceflow.digital https://idp.invoiceflow.digital
+  - WEB_API_BASE_URL=https://api.invoiceflow.digital
+  - WEB_OIDC_AUTHORITY=https://idp.invoiceflow.digital
+  - WEB_OIDC_CLIENT_ID=invoiceflow-spa
+  - WEB_OIDC_REDIRECT_URI=https://app.invoiceflow.digital/auth/callback
+  - WEB_OIDC_POST_LOGOUT_REDIRECT_URI=https://app.invoiceflow.digital/
+  name: web-config
 
 patches:
-  - path: ingress.yaml
+- path: ingress.yaml
