@@ -3,36 +3,36 @@
     "image": "ghcr.io/demo-apps-seer/invoiceflow-collections",
     "name": "collections",
     "digest": "sha256:b94a57bb108cd0a021d51313dd9d0e4fd4ee014d2b94953c16f1ed4490f50497",
-    "sha": "f0fb07e262c3e60abe9e2d8b2b375ef029bd8bff"
+    "sha": "f234aa3045347ed6def2adc8b72c8215d1a235a0"
   },
   {
     "image": "ghcr.io/demo-apps-seer/invoiceflow-dispute",
     "name": "dispute",
     "digest": "sha256:42134c1c9afc4148e9af235f409f90d0d363bf89b495c5308e060f437e1bc29b",
-    "sha": "f0fb07e262c3e60abe9e2d8b2b375ef029bd8bff"
+    "sha": "f234aa3045347ed6def2adc8b72c8215d1a235a0"
   },
   {
     "image": "ghcr.io/demo-apps-seer/invoiceflow-gateway",
     "name": "gateway",
     "digest": "sha256:cd9ddc80b015653d8874691bb6ec73cfd9409bc5c54119c72d03d9a36fa3a60d",
-    "sha": "f0fb07e262c3e60abe9e2d8b2b375ef029bd8bff"
+    "sha": "f234aa3045347ed6def2adc8b72c8215d1a235a0"
   },
   {
     "image": "ghcr.io/demo-apps-seer/invoiceflow-invoice",
     "name": "invoice",
     "digest": "sha256:209b3172c9713cd76746e7afec6d1e7b0b7d513b4371babb3ed42be931f94afd",
-    "sha": "f0fb07e262c3e60abe9e2d8b2b375ef029bd8bff"
+    "sha": "f234aa3045347ed6def2adc8b72c8215d1a235a0"
   },
   {
     "image": "ghcr.io/demo-apps-seer/invoiceflow-notification",
     "name": "notification",
     "digest": "sha256:fefbfc7d3ca0914c8dd3822b9d6f49687030f8bbf0bd9ffff2e53d047c6cd3f6",
-    "sha": "f0fb07e262c3e60abe9e2d8b2b375ef029bd8bff"
+    "sha": "f234aa3045347ed6def2adc8b72c8215d1a235a0"
   },
   {
     "image": "ghcr.io/demo-apps-seer/invoiceflow-web",
     "name": "web",
     "digest": "sha256:275ed28d0d699f0fce5a44dfa7e4de552a1394df449e8875c4ebf04b2a41c079",
-    "sha": "f0fb07e262c3e60abe9e2d8b2b375ef029bd8bff"
+    "sha": "f234aa3045347ed6def2adc8b72c8215d1a235a0"
   }
 ]
