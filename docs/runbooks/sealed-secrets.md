@@ -23,9 +23,9 @@ Save that file in your password manager, then delete it from the server and your
 1. Install `kubeseal` (release page of the sealed-secrets project, a single binary).
 2. For every clear file in `~/invoiceflow-secrets/<environment>/` except `passwords.txt`:
 
-       kubeseal --cert sealed-cert.pem --format yaml < ~/invoiceflow-secrets/staging/<file>.yaml > deploy/secrets/staging/<file>.yaml
+       kubeseal --cert sealed-cert.pem --namespace invoiceflow-staging --format yaml < ~/invoiceflow-secrets/staging/<file>.yaml > deploy/secrets/staging/<file>.yaml
 
-   Use `production` for the production files. A sealed file is bound to the Secret's name and namespace, which the generated files already set.
+   Use `production` for the production files, including `--namespace invoiceflow-production`. A sealed file is bound to the Secret's name and namespace, which the generated files already set.
 3. Commit only the files under `deploy/secrets/<environment>/`. Check `git status` shows no file from `~/invoiceflow-secrets`.
 4. Delete the clear files once `passwords.txt` is saved in your password manager.
 
