@@ -55,6 +55,8 @@ apiVersion: v1
 kind: Service
 metadata:
   name: smtp
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
 spec:
   selector: {app.kubernetes.io/name: mailpit}
   ports:
@@ -64,6 +66,8 @@ apiVersion: v1
 kind: Service
 metadata:
   name: mailpit-ui
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
 spec:
   selector: {app.kubernetes.io/name: mailpit}
   ports:
