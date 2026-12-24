@@ -6,7 +6,7 @@ A sealed Secret is encrypted with the cluster's public certificate. Only the con
 
 The certificate is public, not a secret. On the server (after Argo CD has installed Sealed Secrets):
 
-    kubectl get --raw "/api/v1/namespaces/kube-system/services/http:sealed-secrets-controller:8080/proxy/v1/cert.pem" > sealed-cert.pem
+    kubectl get --raw "/api/v1/namespaces/sealed-secrets/services/http:sealed-secrets-controller:8080/proxy/v1/cert.pem" > sealed-cert.pem
 
 Copy `sealed-cert.pem` to your own machine (print it with `cat` and paste it into a file).
 
@@ -14,7 +14,7 @@ Copy `sealed-cert.pem` to your own machine (print it with `cat` and paste it int
 
 Without it, a rebuilt cluster cannot read the committed files and you must make and seal new passwords.
 
-    kubectl -n kube-system get secret -l sealedsecrets.bitnami.com/sealed-secrets-key -o yaml > sealing-key-backup.yaml
+    kubectl -n sealed-secrets get secret -l sealedsecrets.bitnami.com/sealed-secrets-key -o yaml > sealing-key-backup.yaml
 
 Save that file in your password manager, then delete it from the server and your machine. It is as sensitive as the passwords.
 

@@ -1,0 +1,9 @@
+# Helm values for Argo CD (chart argo-cd 10.20.13), trimmed for a small cluster:
+# no built-in Dex login, no notifications, ApplicationSet controller scaled to 0.
+# Install: helm upgrade --install argo-cd argo/argo-cd --version 10.20.13 -n argocd --create-namespace -f deploy/argocd/install/values.yaml
+dex: {enabled: false}
+notifications: {enabled: false}
+applicationSet: {replicas: 0}
+configs:
+  params:
+    server.insecure: true

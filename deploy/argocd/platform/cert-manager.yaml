@@ -15,6 +15,8 @@ spec:
       releaseName: cert-manager
       valuesObject:
         crds: {enabled: true}
+        # GKE Autopilot does not let workloads use kube-system, where the leader-election lease would go.
+        global: {leaderElection: {namespace: cert-manager}}
   destination:
     server: https://kubernetes.default.svc
     namespace: cert-manager
