@@ -14,7 +14,7 @@ metadata:
     cert-manager.io/cluster-issuer: letsencrypt
 spec:
   # The cluster runs Traefik, installed by us (deploy/argocd/platform), so this is the same on every cloud.
-  # HTTP to HTTPS redirect is set once on the Traefik entry point, not per Ingress.
+  # HTTP to HTTPS redirect is the redirect-https Middleware named in each overlay (see middleware.yaml).
   ingressClassName: traefik
   tls:
     - hosts: [app.invoiceflow.invalid]

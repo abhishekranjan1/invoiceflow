@@ -2,6 +2,8 @@ apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: invoiceflow
+  annotations:
+    traefik.ingress.kubernetes.io/router.middlewares: invoiceflow-production-redirect-https@kubernetescrd
 spec:
   tls:
     - hosts: [app.invoiceflow.digital]

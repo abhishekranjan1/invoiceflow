@@ -14,7 +14,7 @@ spec:
     helm:
       releaseName: traefik
       valuesObject:
-        # One entry point on 80 and 443; plain HTTP is redirected to HTTPS here, once, for every Ingress.
+        # Ports 80 and 443. The HTTP to HTTPS redirect is a Middleware on the Ingress (deploy/k8s/base/middleware.yaml).
         ingressClass: {enabled: true, isDefaultClass: true}
         # GKE gives this Service a network load balancer on the reserved regional address (see deploy/argocd/README.md).
         service:
@@ -24,7 +24,6 @@ spec:
             externalTrafficPolicy: Local
         ports:
           web:
-            http: {redirections: {entryPoint: {to: websecure, scheme: https}}}
   destination:
     server: https://kubernetes.default.svc
     namespace: traefik

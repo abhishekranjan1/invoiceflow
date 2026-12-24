@@ -1,0 +1,10 @@
+# Sends plain HTTP requests to HTTPS. It is attached to the Ingress (not set on the Traefik entry point), because a
+# redirect on the entry point also redirects the Let's Encrypt challenge path, and cert-manager's own pre-check then fails.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: redirect-https
+spec:
+  redirectScheme:
+    scheme: https
+    permanent: true

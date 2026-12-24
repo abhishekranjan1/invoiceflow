@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Validates the Kustomize overlays without a cluster:
 #   1. kustomize build for each overlay
-#   2. kubeconform -strict over the output (Kubernetes core schemas; the manifests use no CRDs)
+#   2. kubeconform -strict over the output (Kubernetes core schemas; the one Traefik Middleware CRD is skipped, it has no schema here)
 #   3. scripts/deploy/check_manifests.py: resources, probes, non-root, read-only rootfs, no latest tags,
 #      no Secret data, and no collections -> dispute NetworkPolicy edge.
 # Usage: scripts/deploy/check-manifests.sh [repo-root]   (default: the repository this script is in)
@@ -43,7 +43,7 @@ for o in $OVERLAYS; do
   mkdir -p "$work/$o"
   kustomize_build "$K8S/overlays/$o" >"$work/$o/built.yaml"
   echo "==> kubeconform -strict overlays/$o"
-  kubeconform_run -strict -summary -kubernetes-version "$K8S_VERSION" -output text - <"$work/$o/built.yaml"
+  kubeconform_run -strict -skip Middleware -summary -kubernetes-version "$K8S_VERSION" -output text - <"$work/$o/built.yaml"
   built+=("$work/$o/built.yaml")
 done
 

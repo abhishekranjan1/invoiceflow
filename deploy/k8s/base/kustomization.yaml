@@ -4,6 +4,7 @@ kind: Kustomization
 # Everything the overlays share. Overlays set the namespace, replica counts, hostnames, OIDC
 # settings and the image digests (kustomize images: transformer, filled by the deploy workflow).
 resources:
+  - middleware.yaml
   - gateway.yaml
   - invoice.yaml
   - dispute.yaml
