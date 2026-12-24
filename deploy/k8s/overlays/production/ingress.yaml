@@ -10,6 +10,8 @@ spec:
       secretName: invoiceflow-web-tls
     - hosts: [api.invoiceflow.digital]
       secretName: invoiceflow-api-tls
+    - hosts: [idp.invoiceflow.digital]
+      secretName: invoiceflow-idp-tls
   rules:
     - host: app.invoiceflow.digital
       http:
@@ -25,3 +27,10 @@ spec:
             pathType: Prefix
             backend:
               service: {name: gateway, port: {name: http}}
+    - host: idp.invoiceflow.digital
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: {name: dex, port: {name: http}}
