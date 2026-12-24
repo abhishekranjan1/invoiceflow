@@ -7,7 +7,7 @@
 #   gateway, invoice, dispute, collections, notification -> OTel collector
 #   gateway -> identity provider (HTTPS), notification -> SMTP relay
 # There is NO collections -> dispute edge: the baseline has no such call. Namespaces of the shared
-# inputs (ingress-nginx, nats, postgres, observability, mail) are the defaults; patch them per overlay.
+# inputs (traefik, nats, postgres, observability, mail) are the defaults; patch them per overlay.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -54,7 +54,7 @@ spec:
     - from:
         - namespaceSelector:
             matchLabels:
-              kubernetes.io/metadata.name: ingress-nginx
+              kubernetes.io/metadata.name: traefik
       ports:
         - {protocol: TCP, port: 8080}
 ---
@@ -172,9 +172,8 @@ spec:
   policyTypes: [Egress]
   egress:
     - to:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: nats
+        - podSelector:
+            matchLabels: {app.kubernetes.io/name: nats}
       ports:
         - {protocol: TCP, port: 4222}
 ---
@@ -192,9 +191,8 @@ spec:
   policyTypes: [Egress]
   egress:
     - to:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: postgres
+        - podSelector:
+            matchLabels: {app.kubernetes.io/name: postgres}
       ports:
         - {protocol: TCP, port: 5432}
 ---
@@ -255,8 +253,103 @@ spec:
   policyTypes: [Egress]
   egress:
     - to:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/name: mailpit}
+      ports:
+        - {protocol: TCP, port: 1025}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-ingress-postgres
+  labels:
+    app.kubernetes.io/part-of: invoiceflow
+    app.kubernetes.io/component: network-policy
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: postgres}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - {key: app.kubernetes.io/name, operator: In, values: [invoice, dispute, collections, notification, invoice-migrate, dispute-migrate, collections-migrate, notification-migrate]}
+      ports:
+        - {protocol: TCP, port: 5432}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-ingress-nats
+  labels:
+    app.kubernetes.io/part-of: invoiceflow
+    app.kubernetes.io/component: network-policy
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: nats}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - {key: app.kubernetes.io/name, operator: In, values: [invoice, dispute, collections, notification]}
+      ports:
+        - {protocol: TCP, port: 4222}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-ingress-mailpit
+  labels:
+    app.kubernetes.io/part-of: invoiceflow
+    app.kubernetes.io/component: network-policy
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: mailpit}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - {key: app.kubernetes.io/name, operator: In, values: [notification]}
+      ports:
+        - {protocol: TCP, port: 1025}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-ingress-dex
+  labels:
+    app.kubernetes.io/part-of: invoiceflow
+    app.kubernetes.io/component: network-policy
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: dex}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
         - namespaceSelector:
             matchLabels:
-              kubernetes.io/metadata.name: mail
+              kubernetes.io/metadata.name: traefik
+        - podSelector:
+            matchLabels: {app.kubernetes.io/name: gateway}
       ports:
-        - {protocol: TCP, port: 25}
+        - {protocol: TCP, port: 5556}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-gateway-to-dex
+  labels:
+    app.kubernetes.io/part-of: invoiceflow
+    app.kubernetes.io/component: network-policy
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: gateway}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/name: dex}
+      ports:
+        - {protocol: TCP, port: 5556}

@@ -17,8 +17,21 @@ Nothing is rebuilt per environment. Manifests are `deploy/k8s` (Kustomize: `base
 | Namespace inputs | cluster | the namespace is created by the overlay; the shared services are not (see below) |
 | Secrets in the target namespace | cluster | `invoice-database`, `dispute-database`, `collections-database`, `notification-database` (key `url`), `invoiceflow-nats` (key `url`), TLS secrets `invoiceflow-web-tls`, `invoiceflow-api-tls`. Shape: `deploy/k8s/examples/secrets.example.yaml` (test-only, not applied) |
 | Image pull | cluster | if the GHCR packages are private, give the namespace's service accounts an image pull secret |
-| Shared services | cluster | Postgres (a database and role per service), NATS with JetStream, an OTel collector, an SMTP relay, an ingress controller. The default NetworkPolicies expect namespaces `postgres`, `nats`, `observability`, `mail`, `ingress-nginx`; change them in `base/networkpolicy.yaml` or patch them in an overlay |
+| Shared services | cluster | Postgres (a database and role per service), NATS with JetStream, an OTel collector, an SMTP relay, an ingress controller. The default NetworkPolicies expect namespaces `postgres`, `nats`, `observability`, `mail`, `traefik` (the ingress controller); change them in `base/networkpolicy.yaml` or patch them in an overlay |
 | Hostnames, OIDC issuer/JWKS/audience, flag-set name | `deploy/k8s/overlays/<env>/` | the committed values use the reserved `.example` domain; replace them with the real ones in a reviewed change |
+
+## Promote with Git (Argo CD flow, not yet run on a cluster)
+
+1. Merge to `main`. CI builds and scans the images, then its `stage` job commits the digests to `deploy/k8s/overlays/staging`
+   (files `kustomization.yaml` and `image-digests.json`). Argo CD, once installed, deploys staging from that commit.
+2. Check staging works. Then Actions, `promote`, Run workflow, `sha` = the full sha in `overlays/staging/image-digests.json`.
+3. The workflow refuses unless staging holds exactly that sha, then opens a pull request that sets the same digests in `overlays/production`.
+4. A person reviews and merges the pull request. Merging is the production approval; Argo CD deploys it.
+5. Roll back: revert that merge commit. Argo CD syncs production back.
+
+One-time: a person turns on "Allow GitHub Actions to create and approve pull requests" in the repository's Actions settings,
+and a protected `main` must allow the CI `stage` job to push. Pull requests opened by the workflow do not start other workflows.
+The older push-style `deploy` workflow below stays until Argo CD has run on a real cluster.
 
 ## Promote a version
 

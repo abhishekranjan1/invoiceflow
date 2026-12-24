@@ -33,6 +33,7 @@ metadata:
     app.kubernetes.io/component: service
     app.kubernetes.io/part-of: invoiceflow
 spec:
+  replicas: 1
   revisionHistoryLimit: 5
   selector:
     matchLabels:
@@ -71,6 +72,9 @@ spec:
           labelSelector:
             matchLabels:
               app.kubernetes.io/name: gateway
+      volumes:
+        - name: principals
+          configMap: {name: gateway-principals}
       containers:
         - name: app
           image: invoiceflow/gateway
@@ -96,6 +100,8 @@ spec:
           resources:
             requests: {cpu: 50m, memory: 64Mi}
             limits: {cpu: 500m, memory: 256Mi}
+          volumeMounts:
+            - {name: principals, mountPath: /etc/gateway, readOnly: true}
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -106,17 +112,3 @@ spec:
             preStop:
               sleep:
                 seconds: 5
----
-apiVersion: policy/v1
-kind: PodDisruptionBudget
-metadata:
-  name: gateway
-  labels:
-    app.kubernetes.io/name: gateway
-    app.kubernetes.io/component: service
-    app.kubernetes.io/part-of: invoiceflow
-spec:
-  maxUnavailable: 1
-  selector:
-    matchLabels:
-      app.kubernetes.io/name: gateway

@@ -1,0 +1,18 @@
+# Lets the platform Applications install into any namespace, because charts bring their own cluster-wide
+# resources. Applied once by a person (deploy/argocd/README.md). Wider than the app project on purpose.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: invoiceflow-platform
+  namespace: argocd
+spec:
+  description: "Cluster-wide services InvoiceFlow needs, ingress, certificates, sealed secrets, telemetry"
+  sourceRepos:
+    - https://traefik.github.io/charts
+    - https://charts.jetstack.io
+    - https://bitnami.github.io/sealed-secrets
+    - https://github.com/demo-apps-seer/invoiceflow.git
+  destinations:
+    - {server: https://kubernetes.default.svc, namespace: "*"}
+  clusterResourceWhitelist:
+    - {group: "*", kind: "*"}

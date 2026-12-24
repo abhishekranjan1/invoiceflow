@@ -1,0 +1,64 @@
+# One NATS server with JetStream (durable messages) per environment. Reachable as nats:4222 in the namespace.
+apiVersion: v1
+kind: Service
+metadata:
+  name: nats
+  labels: {app.kubernetes.io/name: nats, app.kubernetes.io/part-of: invoiceflow}
+spec:
+  clusterIP: None
+  selector: {app.kubernetes.io/name: nats}
+  ports:
+    - {name: client, port: 4222, targetPort: client}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: nats
+  labels: {app.kubernetes.io/name: nats, app.kubernetes.io/part-of: invoiceflow}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+spec:
+  serviceName: nats
+  replicas: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: nats}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: nats, app.kubernetes.io/part-of: invoiceflow}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: nats
+          image: nats:2.10.24-alpine
+          args: ["--jetstream", "--store_dir=/data", "--http_port=8222"]
+          ports:
+            - {name: client, containerPort: 4222}
+            - {name: monitor, containerPort: 8222}
+          readinessProbe:
+            httpGet: {path: /healthz, port: monitor}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /healthz, port: monitor}
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests: {cpu: 25m, memory: 48Mi}
+            limits: {cpu: 500m, memory: 256Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+  volumeClaimTemplates:
+    - metadata: {name: data}
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests: {storage: 2Gi}

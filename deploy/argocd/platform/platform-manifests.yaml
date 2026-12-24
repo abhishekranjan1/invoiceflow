@@ -1,0 +1,20 @@
+# Postgres, the mail catch-all, the OTel collector and the certificate issuer, from deploy/platform.
+# Wave 1: after cert-manager (wave 0) has installed the ClusterIssuer type.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: platform-manifests
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  project: invoiceflow-platform
+  source:
+    repoURL: https://github.com/demo-apps-seer/invoiceflow.git
+    targetRevision: v2
+    path: deploy/platform
+  destination:
+    server: https://kubernetes.default.svc
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+    syncOptions: [ServerSideApply=true, SkipDryRunOnMissingResource=true]

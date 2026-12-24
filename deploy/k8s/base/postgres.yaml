@@ -1,0 +1,104 @@
+# One Postgres per environment, in the environment's own namespace, for all four services: one database and
+# one login role each (see the postgres-init ConfigMap).
+# A plain StatefulSet, no operator. Uses the cluster's default StorageClass, so it is the same on every cloud.
+# The Secret `postgres-credentials` is an input, created out of band (Sealed Secret): keys POSTGRES_PASSWORD,
+# INVOICE_DB_PASSWORD, DISPUTE_DB_PASSWORD, COLLECTIONS_DB_PASSWORD, NOTIFICATION_DB_PASSWORD.
+# The init script runs only when the data directory is empty, on first start.
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: postgres-init, namespace: postgres}
+data:
+  10-roles.sql: |
+    \getenv invoice_pw INVOICE_DB_PASSWORD
+    \getenv dispute_pw DISPUTE_DB_PASSWORD
+    \getenv collections_pw COLLECTIONS_DB_PASSWORD
+    \getenv notification_pw NOTIFICATION_DB_PASSWORD
+    CREATE ROLE invoice LOGIN PASSWORD :'invoice_pw';
+    CREATE ROLE dispute LOGIN PASSWORD :'dispute_pw';
+    CREATE ROLE collections LOGIN PASSWORD :'collections_pw';
+    CREATE ROLE notification LOGIN PASSWORD :'notification_pw';
+    CREATE DATABASE invoice OWNER invoice;
+    CREATE DATABASE dispute OWNER dispute;
+    CREATE DATABASE collections OWNER collections;
+    CREATE DATABASE notification OWNER notification;
+    REVOKE CONNECT ON DATABASE invoice FROM PUBLIC;
+    REVOKE CONNECT ON DATABASE dispute FROM PUBLIC;
+    REVOKE CONNECT ON DATABASE collections FROM PUBLIC;
+    REVOKE CONNECT ON DATABASE notification FROM PUBLIC;
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  labels: {app.kubernetes.io/name: postgres}
+spec:
+  clusterIP: None
+  selector: {app.kubernetes.io/name: postgres}
+  ports:
+    - {name: postgres, port: 5432, targetPort: postgres}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+  labels: {app.kubernetes.io/name: postgres, app.kubernetes.io/part-of: invoiceflow}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: postgres}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: postgres, app.kubernetes.io/part-of: invoiceflow}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: postgres
+          image: postgres:16.6
+          ports:
+            - {name: postgres, containerPort: 5432}
+          env:
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          envFrom:
+            - secretRef: {name: postgres-credentials}
+          readinessProbe:
+            exec: {command: [pg_isready, -U, postgres]}
+            periodSeconds: 10
+          livenessProbe:
+            exec: {command: [pg_isready, -U, postgres]}
+            initialDelaySeconds: 30
+            periodSeconds: 20
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {cpu: "1", memory: 1Gi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/postgresql/data}
+            - {name: init, mountPath: /docker-entrypoint-initdb.d, readOnly: true}
+            - {name: run, mountPath: /var/run/postgresql}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: init
+          configMap: {name: postgres-init}
+        - name: run
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+  volumeClaimTemplates:
+    - metadata: {name: data}
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests: {storage: 10Gi}

@@ -2,6 +2,9 @@ apiVersion: v1
 kind: Namespace
 metadata:
   name: invoiceflow-staging
+  annotations:
+    # Created first, before the databases (wave -2) and the migration Jobs (wave -1).
+    argocd.argoproj.io/sync-wave: "-3"
   labels:
     app.kubernetes.io/part-of: invoiceflow
     invoiceflow.io/stage: pre-migrate

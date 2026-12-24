@@ -1,0 +1,79 @@
+name: promote
+
+# Opens a pull request that moves production to the image digests staging runs now.
+# Nothing is deployed here and no cluster is touched: a person reviews and merges the pull request, and
+# Argo CD (watching overlays/production on main) rolls it out. Rolling back is reverting that merge.
+#
+# One-time repository setting (a person sets it; this repo's settings are not changed from code):
+#   Settings, Actions, General, "Allow GitHub Actions to create and approve pull requests".
+# Pull requests opened with the workflow token do not start other workflows. The images were already built,
+# scanned and tested by CI on the commit named in the pull request.
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Full git sha that staging runs now (see deploy/k8s/overlays/staging/image-digests.json). A guard against promoting the wrong thing.
+        type: string
+        required: true
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: promote
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: staging must hold exactly the commit named
+        env:
+          SHA: ${{ inputs.sha }}
+        run: |
+          rec=deploy/k8s/overlays/staging/image-digests.json
+          test -f "$rec" || { echo "staging has no image-digests.json yet: CI has not staged anything"; exit 1; }
+          case "$SHA" in [0-9a-f]*) ;; *) echo "sha must be a full lowercase hex git sha"; exit 1;; esac
+          test "${#SHA}" -eq 40 || { echo "sha must be the full 40 characters"; exit 1; }
+          jq -e --arg s "$SHA" 'length == 6 and all(.[]; .sha == $s)' "$rec" >/dev/null \
+            || { echo "staging does not hold $SHA. It holds: $(jq -r '[.[].sha] | unique | join(",")' "$rec")"; exit 1; }
+      - name: nothing to do if production already has it
+        id: same
+        env:
+          SHA: ${{ inputs.sha }}
+        run: |
+          rec=deploy/k8s/overlays/production/image-digests.json
+          if [ -f "$rec" ] && jq -e --arg s "$SHA" 'all(.[]; .sha == $s)' "$rec" >/dev/null; then
+            echo "production already runs $SHA"; echo "same=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: write the digests into overlays/production
+        if: steps.same.outputs.same != 'true'
+        run: bash scripts/deploy/set-digests.sh production deploy/k8s/overlays/staging/image-digests.json
+      - name: open the pull request
+        if: steps.same.outputs.same != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ inputs.sha }}
+        run: |
+          short="${SHA::12}"
+          branch="promote/${short}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git add deploy/k8s/overlays/production/kustomization.yaml deploy/k8s/overlays/production/image-digests.json
+          git commit -m "promote ${short} to production"
+          git push origin "$branch"
+          {
+            echo "Moves production to the images staging runs now, built from commit ${SHA}."
+            echo
+            echo "| image | digest |"; echo "|---|---|"
+            jq -r '.[] | "| \(.name) | `\(.digest)` |"' deploy/k8s/overlays/production/image-digests.json
+            echo
+            echo "Before merging: check staging works. Merging is the approval; Argo CD then deploys production."
+            echo "To roll back, revert this pull request's merge commit."
+          } > "$RUNNER_TEMP/body.md"
+          gh pr create --base main --head "$branch" --title "Promote ${short} to production" --body-file "$RUNNER_TEMP/body.md"

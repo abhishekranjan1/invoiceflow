@@ -10,9 +10,12 @@ resources:
   - collections.yaml
   - notification.yaml
   - web.yaml
-  - hpa-gateway.yaml
   - ingress.yaml
   - networkpolicy.yaml
+  - postgres.yaml
+  - nats.yaml
+  - mailpit.yaml
+  - dex.yaml
 
 labels:
   - pairs:
@@ -38,8 +41,14 @@ configMapGenerator:
       - GATEWAY_DISPUTE_URL=http://dispute:8080
       - GATEWAY_COLLECTIONS_URL=http://collections:8080
       - GATEWAY_HSTS=true
+      - GATEWAY_PRINCIPALS_FILE=/etc/gateway/principals.yaml
+      # Keys are fetched inside the cluster; OIDC_ISSUER stays the public name in each overlay.
+      - OIDC_JWKS_URL=http://dex:5556/keys
       - GATEWAY_UPSTREAM_TIMEOUT=3s
       - GATEWAY_SECTION_TIMEOUT=2s
+  - name: gateway-principals
+    files:
+      - principals.yaml
   - name: invoice-config
     literals:
       - TRUST_PRINCIPAL_HEADERS=true
@@ -59,7 +68,7 @@ configMapGenerator:
       - COLLECTIONS_CLOCK_MODE=system
   - name: notification-config
     literals:
-      - NOTIFICATION_SMTP_ADDR=smtp.mail.svc.cluster.local:25
+      - NOTIFICATION_SMTP_ADDR=smtp:25
       - NOTIFICATION_FROM=InvoiceFlow <billing@invoiceflow.example>
   - name: web-config
     literals:

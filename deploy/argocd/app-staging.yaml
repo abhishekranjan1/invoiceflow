@@ -1,0 +1,23 @@
+# One Argo CD Application per environment. Argo CD watches the overlay in Git and keeps the cluster equal to it.
+# Rollback is a Git revert of the promotion commit. Migration Jobs run first as PreSync hooks.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: invoiceflow-staging
+  namespace: argocd
+spec:
+  project: invoiceflow
+  source:
+    repoURL: https://github.com/demo-apps-seer/invoiceflow.git
+    targetRevision: v2
+    path: deploy/k8s/overlays/staging
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: invoiceflow-staging
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=false
+      - ServerSideApply=true

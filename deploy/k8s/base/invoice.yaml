@@ -33,7 +33,7 @@ metadata:
     app.kubernetes.io/component: service
     app.kubernetes.io/part-of: invoiceflow
 spec:
-  replicas: 2
+  replicas: 1
   revisionHistoryLimit: 5
   selector:
     matchLabels:
@@ -115,24 +115,16 @@ spec:
               sleep:
                 seconds: 5
 ---
-apiVersion: policy/v1
-kind: PodDisruptionBudget
-metadata:
-  name: invoice
-  labels:
-    app.kubernetes.io/name: invoice
-    app.kubernetes.io/component: service
-    app.kubernetes.io/part-of: invoiceflow
-spec:
-  maxUnavailable: 1
-  selector:
-    matchLabels:
-      app.kubernetes.io/name: invoice
----
 apiVersion: batch/v1
 kind: Job
 metadata:
   name: invoice-migrate
+  annotations:
+    # Argo CD runs this after Postgres is healthy (wave -2) and before the Deployments (wave 0); a failed Job stops the sync.
+    # Ignored by kubectl.
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/sync-wave: "-1"
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
   labels:
     app.kubernetes.io/name: invoice-migrate
     app.kubernetes.io/component: migrate

@@ -4,19 +4,19 @@ metadata:
   name: invoiceflow
 spec:
   tls:
-    - hosts: [app.invoiceflow.example]
+    - hosts: [app.invoiceflow.digital]
       secretName: invoiceflow-web-tls
-    - hosts: [api.invoiceflow.example]
+    - hosts: [api.invoiceflow.digital]
       secretName: invoiceflow-api-tls
   rules:
-    - host: app.invoiceflow.example
+    - host: app.invoiceflow.digital
       http:
         paths:
           - path: /
             pathType: Prefix
             backend:
               service: {name: web, port: {name: http}}
-    - host: api.invoiceflow.example
+    - host: api.invoiceflow.digital
       http:
         paths:
           - path: /

@@ -1,0 +1,30 @@
+# TEST-ONLY EXAMPLE. NOT part of any kustomization. Shape of the Secret `dex-config` each environment needs.
+# Replace every CAPITAL word. Make each password hash yourself (for example: htpasswd -bnBC 10 "" PASSWORD | tr -d ':\n'),
+# and never commit the real file: seal it with kubeseal. Use different passwords from the local ones in deploy/compose/dex.
+apiVersion: v1
+kind: Secret
+metadata: {name: dex-config}
+type: Opaque
+stringData:
+  config.yaml: |
+    issuer: https://idp.DOMAIN
+    storage: {type: memory}
+    web:
+      http: 0.0.0.0:5556
+      allowedOrigins: [https://app.DOMAIN]
+    telemetry: {http: 0.0.0.0:5558}
+    oauth2:
+      skipApprovalScreen: true
+      responseTypes: [code]
+      grantTypes: [authorization_code, refresh_token]
+    staticClients:
+      - id: invoiceflow-spa
+        name: InvoiceFlow web
+        public: true
+        redirectURIs: [https://app.DOMAIN/auth/callback]
+    enablePasswordDB: true
+    staticPasswords:
+      - {email: fiona@invoiceflow.test, hash: "BCRYPT_HASH", username: fiona, userID: 5f0c1e0a-0000-4000-8000-000000000001}
+      - {email: carl@invoiceflow.test,  hash: "BCRYPT_HASH", username: carl,  userID: 5f0c1e0a-0000-4000-8000-000000000002}
+      - {email: vera@invoiceflow.test,  hash: "BCRYPT_HASH", username: vera,  userID: 5f0c1e0a-0000-4000-8000-000000000003}
+      - {email: alex@invoiceflow.test,  hash: "BCRYPT_HASH", username: alex,  userID: 5f0c1e0a-0000-4000-8000-000000000004}

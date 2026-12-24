@@ -1,0 +1,66 @@
+# A mail catch-all so demo emails can be seen in a web page instead of being sent. Test and demo use only.
+# The notification service sends to smtp:25 in its own namespace (see notification-config in deploy/k8s/base).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mailpit
+  labels: {app.kubernetes.io/name: mailpit, app.kubernetes.io/part-of: invoiceflow}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: {maxUnavailable: 0, maxSurge: 1}
+  selector:
+    matchLabels: {app.kubernetes.io/name: mailpit}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: mailpit, app.kubernetes.io/part-of: invoiceflow}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: mailpit
+          image: axllent/mailpit:v1.35.1
+          env:
+            - {name: MP_SMTP_BIND_ADDR, value: "0.0.0.0:1025"}
+            - {name: MP_UI_BIND_ADDR, value: "0.0.0.0:8025"}
+          ports:
+            - {name: smtp, containerPort: 1025}
+            - {name: ui, containerPort: 8025}
+          readinessProbe:
+            httpGet: {path: /readyz, port: ui}
+          livenessProbe:
+            httpGet: {path: /livez, port: ui}
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests: {cpu: 20m, memory: 32Mi}
+            limits: {cpu: 200m, memory: 128Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: smtp
+spec:
+  selector: {app.kubernetes.io/name: mailpit}
+  ports:
+    - {name: smtp, port: 25, targetPort: smtp}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mailpit-ui
+spec:
+  selector: {app.kubernetes.io/name: mailpit}
+  ports:
+    - {name: ui, port: 8025, targetPort: ui}

@@ -30,14 +30,6 @@ images:
     newName: ghcr.io/owner-placeholder/invoiceflow-web
     digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
 
-# Gateway has no replicas here: its HorizontalPodAutoscaler (hpa-gateway.yaml) owns the count.
-replicas:
-  - {name: invoice, count: 3}
-  - {name: dispute, count: 3}
-  - {name: collections, count: 3}
-  - {name: notification, count: 3}
-  - {name: web, count: 3}
-
 configMapGenerator:
   - name: invoiceflow-common
     behavior: merge
@@ -49,30 +41,24 @@ configMapGenerator:
   - name: gateway-config
     behavior: merge
     literals:
-      # An external OIDC provider (Dex is for local use only). Replace the example values per environment.
-      - OIDC_ISSUER=https://idp.invoiceflow.example/
-      - OIDC_JWKS_URL=https://idp.invoiceflow.example/.well-known/jwks.json
+      - OIDC_ISSUER=https://idp.invoiceflow.digital
       - OIDC_AUDIENCE=invoiceflow-spa
-      - GATEWAY_CORS_ORIGINS=https://app.invoiceflow.example
+      - GATEWAY_CORS_ORIGINS=https://app.invoiceflow.digital
   - name: notification-config
     behavior: merge
     literals:
-      - NOTIFICATION_SMTP_ADDR=smtp.mail.svc.cluster.local:25
-      - NOTIFICATION_FROM=InvoiceFlow <billing@invoiceflow.example>
+      - NOTIFICATION_FROM=InvoiceFlow <billing@invoiceflow.digital>
   - name: web-config
     behavior: replace
     literals:
       # Origins the browser may call: the gateway and the OIDC provider.
-      - CSP_CONNECT_SRC='self' https://api.invoiceflow.example https://idp.invoiceflow.example
+      - CSP_CONNECT_SRC='self' https://api.invoiceflow.digital https://idp.invoiceflow.digital
       # Public values the container writes to /config.json for the UI (no secrets).
-      - WEB_API_BASE_URL=https://api.invoiceflow.example
-      - WEB_OIDC_AUTHORITY=https://idp.invoiceflow.example
+      - WEB_API_BASE_URL=https://api.invoiceflow.digital
+      - WEB_OIDC_AUTHORITY=https://idp.invoiceflow.digital
       - WEB_OIDC_CLIENT_ID=invoiceflow-spa
-      - WEB_OIDC_REDIRECT_URI=https://app.invoiceflow.example/auth/callback
-      - WEB_OIDC_POST_LOGOUT_REDIRECT_URI=https://app.invoiceflow.example/
+      - WEB_OIDC_REDIRECT_URI=https://app.invoiceflow.digital/auth/callback
+      - WEB_OIDC_POST_LOGOUT_REDIRECT_URI=https://app.invoiceflow.digital/
 
 patches:
   - path: ingress.yaml
-  - path: hpa-gateway.yaml
-  - path: resources.yaml
-  - path: pdb.yaml

@@ -1,0 +1,4 @@
+# The one shared namespace: the OTel collector. Per-environment services live in each environment's own namespace.
+apiVersion: v1
+kind: Namespace
+metadata: {name: observability}

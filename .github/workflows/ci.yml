@@ -108,7 +108,7 @@ jobs:
         run: make k8s-check
 
   # Builds each image once, scans exactly that image, and on main pushes that same image to GHCR.
-  # Promotion later is by digest (deploy.yml); nothing is rebuilt per environment.
+  # Promotion later is by digest (stage job below, then promote.yml); nothing is rebuilt per environment.
   images:
     needs: [test, web, gosec, gitleaks, k8s-check]
     runs-on: ubuntu-latest
@@ -218,3 +218,37 @@ jobs:
           name: image-digests
           path: image-digests.json
           retention-days: 90
+
+  # Main pushes only: write this commit's digests into the staging overlay, so Argo CD deploys them to staging.
+  # Pushes with the workflow token, which does not start another CI run, so there is no loop.
+  # Needs: the repository allows this workflow to push to main (a protected main branch must let it).
+  stage:
+    needs: digests
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    # A newer push replaces a waiting run, so staging never moves backwards past the newest waiting build.
+    concurrency:
+      group: stage-staging
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/download-artifact@v4
+        with:
+          name: image-digests
+      - name: write the digests into overlays/staging
+        run: bash scripts/deploy/set-digests.sh staging image-digests.json
+      - name: commit to main
+        run: |
+          if git diff --quiet -- deploy/k8s/overlays/staging; then echo "staging already has these digests"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add deploy/k8s/overlays/staging/kustomization.yaml deploy/k8s/overlays/staging/image-digests.json
+          git commit -m "ci: stage ${GITHUB_SHA::12}"
+          for _ in 1 2 3; do
+            git pull --rebase origin main && git push origin HEAD:main && exit 0
+            sleep 3
+          done
+          echo "could not push to main"; exit 1

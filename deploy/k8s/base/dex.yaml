@@ -1,0 +1,63 @@
+# The sign-in provider (Dex) for this environment, with demo users. Test and demo use only.
+# The Secret `dex-config` is an input, made by a person and sealed (never committed in clear): key config.yaml.
+# Its shape is in deploy/k8s/examples/dex-config.example.yaml. The users and password hashes are chosen by you.
+apiVersion: v1
+kind: Service
+metadata:
+  name: dex
+  labels: {app.kubernetes.io/name: dex, app.kubernetes.io/part-of: invoiceflow}
+spec:
+  selector: {app.kubernetes.io/name: dex}
+  ports:
+    - {name: http, port: 5556, targetPort: http}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dex
+  labels: {app.kubernetes.io/name: dex, app.kubernetes.io/part-of: invoiceflow}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: {maxUnavailable: 0, maxSurge: 1}
+  selector:
+    matchLabels: {app.kubernetes.io/name: dex}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: dex, app.kubernetes.io/part-of: invoiceflow}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: dex
+          image: dexidp/dex:v2.41.1
+          args: ["dex", "serve", "/etc/dex/config.yaml"]
+          ports:
+            - {name: http, containerPort: 5556}
+            - {name: telemetry, containerPort: 5558}
+          readinessProbe:
+            httpGet: {path: /healthz/ready, port: telemetry}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /healthz/live, port: telemetry}
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests: {cpu: 20m, memory: 32Mi}
+            limits: {cpu: 300m, memory: 128Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: config, mountPath: /etc/dex, readOnly: true}
+      volumes:
+        - name: config
+          secret: {secretName: dex-config}

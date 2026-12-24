@@ -1,0 +1,17 @@
+# The Argo CD project that limits what the InvoiceFlow Applications may do.
+# Apply once, by a person, after Argo CD is installed: kubectl apply -f deploy/argocd/project.yaml
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: invoiceflow
+  namespace: argocd
+spec:
+  description: InvoiceFlow staging and production
+  sourceRepos:
+    - https://github.com/demo-apps-seer/invoiceflow.git
+  destinations:
+    - {server: https://kubernetes.default.svc, namespace: invoiceflow-staging}
+    - {server: https://kubernetes.default.svc, namespace: invoiceflow-production}
+  # Namespaces are created by the overlays (namespace.yaml); nothing else is cluster-scoped.
+  clusterResourceWhitelist:
+    - {group: "", kind: Namespace}

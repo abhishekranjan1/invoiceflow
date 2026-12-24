@@ -33,7 +33,7 @@ metadata:
     app.kubernetes.io/component: web
     app.kubernetes.io/part-of: invoiceflow
 spec:
-  replicas: 2
+  replicas: 1
   revisionHistoryLimit: 5
   selector:
     matchLabels:
@@ -116,17 +116,3 @@ spec:
           emptyDir: {}
         - name: nginx-conf
           emptyDir: {}
----
-apiVersion: policy/v1
-kind: PodDisruptionBudget
-metadata:
-  name: web
-  labels:
-    app.kubernetes.io/name: web
-    app.kubernetes.io/component: web
-    app.kubernetes.io/part-of: invoiceflow
-spec:
-  maxUnavailable: 1
-  selector:
-    matchLabels:
-      app.kubernetes.io/name: web

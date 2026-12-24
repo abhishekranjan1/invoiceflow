@@ -1,0 +1,33 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: platform-traefik
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  project: invoiceflow-platform
+  source:
+    repoURL: https://traefik.github.io/charts
+    chart: traefik
+    targetRevision: 43.3.1
+    helm:
+      releaseName: traefik
+      valuesObject:
+        # One entry point on 80 and 443; plain HTTP is redirected to HTTPS here, once, for every Ingress.
+        ingressClass: {enabled: true, isDefaultClass: true}
+        # No cloud load balancer on this single node (k3s servicelb is off): Traefik listens on the node's ports 80 and 443.
+        service: {spec: {type: ClusterIP}}
+        ports:
+          web:
+            hostPort: 80
+            http: {redirections: {entryPoint: {to: websecure, scheme: https}}}
+          websecure:
+            hostPort: 443
+        updateStrategy: {type: RollingUpdate, rollingUpdate: {maxUnavailable: 1, maxSurge: 0}}
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: traefik
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+    syncOptions: [CreateNamespace=true, ServerSideApply=true]
