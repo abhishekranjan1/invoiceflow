@@ -24,6 +24,14 @@ labels:
     includeSelectors: false
 
 # Config is generated so a change gets a new name and rolls the pods. Overlays use behavior: merge.
+# Network rules go in before any workload (wave -3), so a rule change reaches the migration Jobs too.
+patches:
+  - target: {kind: NetworkPolicy}
+    patch: |-
+      - op: add
+        path: /metadata/annotations
+        value: {argocd.argoproj.io/sync-wave: "-3"}
+
 configMapGenerator:
   - name: invoiceflow-common
     literals:
