@@ -8,7 +8,7 @@ metadata:
 spec:
   acme:
     server: https://acme-v02.api.letsencrypt.org/directory
-    email: EMAIL-PLACEHOLDER
+    email: aranjan181985@gmail.com
     privateKeySecretRef: {name: letsencrypt-account-key}
     solvers:
       - http01:

@@ -16,7 +16,7 @@ Each environment's Postgres, NATS, mail catch-all and Dex are part of its own ov
 Sync order inside one Application: namespace (wave -3), databases and services (-2), migration Jobs (-1), the app (0).
 Nothing here names a host or a cloud. Values you set when you apply the files (none are stored in the repository):
 - The repository URLs name `demo-apps-seer/invoiceflow` and follow branch `v2` while testing; change both when the repository moves or when `v2` merges into `main`.
-- `EMAIL-PLACEHOLDER` in `deploy/platform/cluster-issuer.yaml`: the address Let's Encrypt writes to.
+- `email` in `deploy/platform/cluster-issuer.yaml`: the address Let's Encrypt writes to; change it there if it should differ.
 - The hostnames in `deploy/k8s/overlays/*` are `invoiceflow.digital` names (staging: `app-staging`, `api-staging`, `idp-staging`; production: `app`, `api`, `idp`).
 
 Order on a fresh k3s cluster (run on the server):
