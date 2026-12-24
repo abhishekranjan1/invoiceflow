@@ -9,7 +9,7 @@ spec:
   project: invoiceflow
   source:
     repoURL: https://github.com/demo-apps-seer/invoiceflow.git
-    targetRevision: v2
+    targetRevision: main
     path: deploy/k8s/overlays/production
   destination:
     server: https://kubernetes.default.svc

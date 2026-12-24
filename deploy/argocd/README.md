@@ -15,7 +15,7 @@
 Each environment's Postgres, NATS, mail catch-all and Dex are part of its own overlay (`deploy/k8s/base`), in its own namespace.
 Sync order inside one Application: namespace (wave -3), databases and services (-2), migration Jobs (-1), the app (0).
 The Traefik Service asks GKE for a network load balancer on the reserved regional address named in `platform/traefik.yaml` (`loadBalancerIP`); the domain's wildcard record points at it. Values you set when you apply the files (none are stored in the repository):
-- The repository URLs name `demo-apps-seer/invoiceflow` and follow branch `v2` while testing; change both when the repository moves or when `v2` merges into `main`.
+- The repository URLs name `demo-apps-seer/invoiceflow` and follow branch `main`; change them if the repository moves.
 - `email` in `deploy/platform/cluster-issuer.yaml`: the address Let's Encrypt writes to; change it there if it should differ.
 - The hostnames in `deploy/k8s/overlays/*` are `invoiceflow.digital` names (staging: `app-staging`, `api-staging`, `idp-staging`; production: `app`, `api`, `idp`).
 

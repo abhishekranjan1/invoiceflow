@@ -11,7 +11,7 @@ spec:
   project: invoiceflow-platform
   source:
     repoURL: https://github.com/demo-apps-seer/invoiceflow.git
-    targetRevision: v2
+    targetRevision: main
     path: deploy/platform
   destination:
     server: https://kubernetes.default.svc
