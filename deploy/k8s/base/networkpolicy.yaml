@@ -60,6 +60,26 @@ spec:
       ports:
         - {protocol: TCP, port: 8080}
 ---
+# cert-manager starts a short-lived pod to answer Let's Encrypt's check; Traefik must be able to reach it.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-ingress-controller-to-acme-solver
+  labels:
+    app.kubernetes.io/part-of: invoiceflow
+    app.kubernetes.io/component: network-policy
+spec:
+  podSelector:
+    matchLabels: {acme.cert-manager.io/http01-solver: "true"}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: traefik
+      ports:
+        - {protocol: TCP, port: 8089}
+---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
