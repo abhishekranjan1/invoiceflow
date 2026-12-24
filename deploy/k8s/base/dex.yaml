@@ -58,6 +58,8 @@ spec:
             capabilities: {drop: [ALL]}
           volumeMounts:
             - {name: config, mountPath: /etc/dex, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
       volumes:
+        - {name: tmp, emptyDir: {sizeLimit: 64Mi}}
         - name: config
           secret: {secretName: dex-config}

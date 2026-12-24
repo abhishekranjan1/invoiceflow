@@ -6,7 +6,10 @@
 # The init script runs only when the data directory is empty, on first start.
 apiVersion: v1
 kind: ConfigMap
-metadata: {name: postgres-init}
+metadata:
+  name: postgres-init
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
 data:
   10-roles.sql: |
     \getenv invoice_pw INVOICE_DB_PASSWORD
